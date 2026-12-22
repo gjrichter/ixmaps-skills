@@ -1,5 +1,12 @@
 # ixMaps Skill Changelog
 
+## 2026-12-22 — Shorter SKILL.md: hotspot details moved to TROUBLESHOOTING.md
+
+SKILL.md loads in full on every use, and the hotspot table was its largest block. It now holds one short line
+per hotspot (mistake, result, fix). The full rows, with the same numbers, are in TROUBLESHOOTING.md § Silent
+Failure Hotspots (full table). #9 was a duplicate of #2 and is gone from the short list. Fixed the unescaped
+pipes that broke the row for #24.
+
 ## 2026-12-22 — Corrections checked against ixmaps-flat 1.0.43
 
 Engine behaviour was tested in headless Chromium on the released build:

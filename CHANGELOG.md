@@ -1,5 +1,13 @@
 # ixMaps Skill Changelog
 
+## 2026-12-15 — ixmaps-gl flow tree (TREE), flow dash keys, per-theme dynamicscalepow
+
+API_REFERENCE.md § VECTOR gets an "ixmaps-gl only" block: `CHART|VECTOR|TREE` (`treebias`, `treebiasfar`,
+`sizepow` / `normalsizevalue` widths, `maxcharts` per view, `twinbow`, `lanes`), the flow dash keys (`dash`,
+`dashlength`, `dashgap`, `dashunits`, `dashspeed`, `linecap`) and the per-theme `dynamicscalepow`. Found while building
+the MITMA Spain and ISTAT commuter flow maps: `rangescale` is the BEZIER bow (default 5), `archeight` only lifts 3D arcs,
+and a VECTOR without `BEZIER` drew nothing in gl on a lookup-joined flow table.
+
 ## 2026-11-25 — Engine choice: ixmaps-flat (default) or ixmaps-gl (opt-in)
 
 The skill was flat-only. ixmaps-gl (MapLibre + deck.gl, same builder API) now runs real pages, so

@@ -729,6 +729,25 @@ Creates directional arrows showing flows between geographic locations.
 
 See SKILL.md "Flow Visualization (VECTOR)" and EXAMPLES.md "Flow Visualization Examples" for complete documentation.
 
+**ixmaps-gl only — flow tree (`TREE`) and flow dashes** (flat ignores these; check with `ixmaps-check --engine gl`):
+```javascript
+// many origins -> one hub, merged into a flow tree: each segment carries everything upstream
+.binding({ position: "lat|lon", position2: "lat2|lon2", size: "commuters" })
+.type("CHART|VECTOR|TREE|DASH|SIZE")
+.style({
+    treebias:        0.5,    // 0 merges most, ~1 a shortest-path star (default 0.5)
+    treebiasfar:     0.3,    // factor of treebias at the farthest origin: far origins merge more (1 = same for all)
+    sizepow:         2,      // width = linewidth * (cumulative size / normalsizevalue)^(1/sizepow), no minimum share
+    normalsizevalue: 20000,  // the cumulative size that draws at the full line width
+    maxcharts:       5000,   // only the biggest n segments of the view
+    twinbow:         0.05,   // the two opposite flows of a pair bow apart (a part of their length); lanes: true shifts them instead
+    dashunits:       "px", dashlength: 30, dashgap: 2, dashspeed: 2, linecap: "round"   // flow dashes (also on plain VECTOR/BEZIER)
+})
+```
+`dash: false` draws a `DASH` theme solid and `dash: true` dashes one without the flag, live with `changeThemeStyle`.
+`dynamicscalepow` sets the dynamic object-scaling exponent for one theme only (steeper bubbles, gentler lines).
+Straight flow lines: `BEZIER` with a low `rangescale` (the bow, default 5; 0-1 is nearly straight).
+
 **Notes:**
 - Point types MUST include `CHART|` prefix
 - Add `|AGGREGATE` for density visualization

@@ -140,7 +140,7 @@ parameters:
         label: "CartoDB Dark Matter"
         description: "Dark base map"
         preview: "🌑"
-      - value: "Stamen Terrain"
+      - value: "Stamen - terrain"
         label: "Stamen Terrain"
         description: "Terrain with hill shading"
         preview: "⛰️"

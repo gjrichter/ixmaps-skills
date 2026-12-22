@@ -178,9 +178,8 @@ myMap.layer("power_plants")
     .title("Global Power Plants")
     .define();
 
-// mode:"info" alone does not arm hover tooltips on this engine (SKILL.md Hotspot #26) —
-// tools:false here means there's no toolbar PAN/INFO toggle to fall back on either, so
-// without this call tooltips would be dead on first paint with no error at all.
+// Safeguard for older engine builds, where mode:"info" alone left hover tooltips dead
+// (SKILL.md Hotspot #26). Not needed on ixmaps-flat 1.0.43, and harmless there.
 myMap.then(function () {
     try { ixmaps.setMapTool("info"); } catch (e) {}
 });
@@ -396,6 +395,6 @@ at init — see Key Point 7.
 ## Related Examples / References
 
 - SKILL.md § "Switching projection at runtime" — full mechanism, the stuck-transform bug, `.view()` build-dependence, the `setMapTool` re-arm
-- SKILL.md Hotspot #22 (`colorfield` broken on BUBBLE), #24 (`objectscaling:"dynamic"` needs a real size binding), #10/Rule 16a (`|SILENT` and tooltip suppression), #26 (`mode:"info"` doesn't arm tooltips, needs `setMapTool("info")`), #33 (`setProjectJSON` resets tool state again)
+- SKILL.md Hotspot #22 (`colorfield` broken on BUBBLE), #24 (`objectscaling:"dynamic"` needs a real size binding), #10/Rule 16a (`|SILENT` and tooltip suppression), #26 (older builds: `mode:"info"` doesn't arm tooltips, needs `setMapTool("info")`), #33 (`setProjectJSON` resets tool state again)
 - SKILL.md § "Special Patterns" → "CATEGORICAL + bubble size from a numeric field"
 - A Browser-preview-pane screenshot showing a shrunk-to-corner map after a zoom/view change, or a blank canvas for certain projections, can be a **preview-tool-only artifact** rather than a real bug — always cross-check with a DOM/API-level readback (`getProjectString()`, `getZoom()`, element counts) before concluding the map itself is broken, and confirm in a real, non-embedded browser if in doubt.

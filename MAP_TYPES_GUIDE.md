@@ -36,7 +36,7 @@ mapType: "CartoDB - Dark matter"  // ✅ Dark CartoDB style
 ### Stamen Maps
 
 ```javascript
-mapType: "Stamen Terrain"  // ✅ Terrain with hill shading
+mapType: "Stamen - terrain"  // Terrain with hill shading (note the spaces and lowercase)
 ```
 
 ## ✅ OpenStreetMap
@@ -81,7 +81,7 @@ mapType: "white"              // Lowercase for this one
 | `"white"` | ✅ Verified | Data-focused viz | No basemap distractions |
 | `"CartoDB - Positron"` | ✅ Verified | Light, modern style | **Note the spaces!** |
 | `"CartoDB - Dark matter"` | ✅ Verified | Dark theme | **Note the spaces!** |
-| `"Stamen Terrain"` | ✅ Verified | Topographic maps | Shows elevation |
+| `"Stamen - terrain"` | ⚠️ Tested on localhost only | Topographic maps | Tiles come from Stadia Maps, which may need the hosting domain registered; `"Stamen Terrain"` gives a blank background |
 | `"OpenStreetMap - Osmarenderer"` | ✅ Verified | Standard OSM | Use full name with Osmarenderer |
 
 ## 💡 Best Practices

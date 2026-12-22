@@ -1,5 +1,18 @@
 # ixMaps Skill Changelog
 
+## 2026-12-22 — Corrections checked against ixmaps-flat 1.0.43
+
+Engine behaviour was tested in headless Chromium on the released build:
+
+- **Three-colour ramp order** is `["N", start, end, middle]`; SKILL.md said start→middle→end.
+- **`"Stamen Terrain"` → `"Stamen - terrain"`**; the old name gives a blank background.
+- **Join tooltips** only see the columns of the overlay's own data. Fixed the static join example and Hotspot #28.
+- **`datafields`** hides every unlisted `{{field}}`, not only rows of `{{theme.item.data}}`.
+- **`{{raw.field}}`** renders empty for values that do not parse as a number.
+- **Hotspot #26** (`mode:"info"` leaves tooltips dead) is now marked as older builds only. #33 still applies.
+- **`decimals` → `valuedecimals`** in the Europe sparklines template and EXAMPLES.md.
+- **gl gate command** is `npx ixmaps-grammar` (on npm since v0.1.37); `npx ixmaps-check` never worked.
+
 ## 2026-12-15 — ixmaps-gl flow tree (TREE), flow dash keys, per-theme dynamicscalepow
 
 API_REFERENCE.md § VECTOR gets an "ixmaps-gl only" block: `CHART|VECTOR|TREE` (`treebias`, `treebiasfar`,

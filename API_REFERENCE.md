@@ -54,7 +54,7 @@ Creates a new map instance.
 - `"OpenStreetMap - Osmarenderer"` - Standard OpenStreetMap
 - `"CartoDB - Positron"` - Light CartoDB style (note spaces)
 - `"CartoDB - Dark matter"` - Dark CartoDB style (note spaces)
-- `"Stamen Terrain"` - Terrain with hill shading
+- `"Stamen - terrain"` - Terrain with hill shading
 
 **Valid mapProjection values:**
 
@@ -729,7 +729,7 @@ Creates directional arrows showing flows between geographic locations.
 
 See SKILL.md "Flow Visualization (VECTOR)" and EXAMPLES.md "Flow Visualization Examples" for complete documentation.
 
-**ixmaps-gl only — flow tree (`TREE`) and flow dashes** (flat ignores these; check with `ixmaps-check --engine gl`):
+**ixmaps-gl only — flow tree (`TREE`) and flow dashes** (flat ignores these; check with `npx ixmaps-grammar --engine gl page.html`):
 ```javascript
 // many origins -> one hub, merged into a flow tree: each segment carries everything upstream
 .binding({ position: "lat|lon", position2: "lat2|lon2", size: "commuters" })
@@ -1135,7 +1135,7 @@ Complete style property reference.
   colorscheme: ["24", "#c94f35", "#4f9153"]              // red → auto pale middle → green
   colorscheme: ["24", "#c94f35", "#4f9153", "#f2d16b"]   // red → yellow → green
   ```
-  ⚠️ This form caps out at 3 anchor colors (start/middle/end) — passing 5 explicit hex colors here
+  ⚠️ This form caps out at 3 anchor colors (written start, end, middle) — passing 5 explicit hex colors here
   does **not** produce a 5-stop gradient; colors past the 2nd/3rd slot are read as shape-tuning
   keywords (`linear`, `dynamic`, `2low`/`2high`, `2narrow`/`2wide`, `shift`, ...), not more anchors.
   For a genuine multi-hue (4+) palette, use the Multi-stop palette form above instead. Full

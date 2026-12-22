@@ -2138,7 +2138,7 @@ myMap.layer("countries")
         fillopacity: "0.96",
         linecolor: "#f7fbf5",
         linewidth: "0.7",
-        decimals: "1",
+        valuedecimals: "1",
         showdata: "true"
     })
     .meta({

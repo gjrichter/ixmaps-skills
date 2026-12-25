@@ -1,5 +1,11 @@
 # ixMaps Skill Changelog
 
+## 2026-12-25 — Peak chart sizing and EEA raster endpoints
+
+- **API_REFERENCE.md § CHART|USER**: measured sizing formula and starting values. Corrected the claim that `scale` has no
+  effect: it resizes the whole chart, `rangescale` mainly the height of peaks. The split-winner example now sizes both layers alike.
+- **EXTENSIONS_GUIDE.md § WMS**: the four Copernicus endpoints, and what a 403 from the EEA servers looks like.
+
 ## 2026-12-25 — Fixes found by test maps
 
 - **UK missing in `template-change-choropleth.html`**: GISCO `CNTR_ID` uses `UK` and `EL`, not `GB` and `GR`. Also noted in SKILL.md.

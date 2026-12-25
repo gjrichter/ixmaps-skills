@@ -2977,13 +2977,30 @@ myMap.layer("myLayer")
         colorscheme:      ["#c62828","#1b5e20"],
         rangecentervalue: 0,
         fillopacity:      0.85,
-        rangescale:       0.2,         // ← controls SIZE (NOT scale:)
+        rangescale:       0.2,         // ← height factor, see Sizing below
         showdata:         "true"
     })
     .define();
 ```
 
-**⚠️ `rangescale` controls chart size, NOT `scale:`**
+**Sizing `pinnacleChart` and `arrowChart`** (measured on ixmaps-flat `@1`):
+
+`height = base × (value / normalsizevalue)^(1 / sizepow) × rangescale × scale`
+
+With `normalSizeScale: "8000000"` at zoom 6, `base` is about **320 px for `pinnacleChart`** and 60 px for `arrowChart`.
+Charts grow as you zoom in.
+
+| Key | Effect |
+|---|---|
+| `normalsizevalue` | the value drawn at full height. If omitted, it is **the theme's own maximum** |
+| `rangescale` | peaks: height, and more mildly the label; the width stays. Arrows: the whole chart |
+| `scale` | the whole chart: height, width and label |
+| `sizepow` | default `2` (square root, keeps small values visible); `1` = height proportional to the value |
+
+- **Starting point for peaks on a country map:** `normalsizevalue` = the largest value, `rangescale: 0.35` (tallest peak
+  ~110 px). If labels still overlap, add `scale: 0.5` and raise `rangescale` to `0.7`.
+- ⚠️ **Two themes meant to be compared need the same `normalsizevalue` and `sizepow`.** If it is omitted, each theme fills
+  the full height with its own maximum, so equal peaks stand for different values. No error.
 
 **Multiple data fields** — use `values:` (pipe-separated):
 ```javascript
@@ -3001,7 +3018,7 @@ myMap.layer("myLayer")
 | `args.values[]` | all pipe-separated fields |
 | `args.theme.colorScheme` | `colorscheme` array |
 | `args.theme.nMax` / `nMin` | auto-computed range |
-| `args.theme.nRangeScale` | `rangescale` property |
+| `args.theme.nRangeScale` | `rangescale` property (your function must apply it) |
 | `args.theme.fillOpacity` | `fillopacity` |
 | `args.theme.szUnits` | `units` |
 | `args.maxSize` | computed max display size |
@@ -3064,7 +3081,8 @@ myMap.layer("comuni")
         userdraw:         "pinnacleChart",
         colorscheme:      SI_COLORS,
         sizepow:          2,
-        normalsizevalue:  1000000,
+        normalsizevalue:  1000000,   // the largest margin; the SAME value in both layers
+        rangescale:       0.35,
         aggregationfield: "desc_com",
         titlefield:       "desc_com",
         datafields:       ["desc_com","desc_prov","margin_f"],
@@ -3078,7 +3096,9 @@ myMap.layer("comuni")
     .data({ url: DATA_URL, type: "csv" })
     .binding({ lookup: "cod_istat", value: "voti_si|voti_no", title: "desc_com" })  // ← swapped
     .type("CHART|USER|3D|DIFFERENCE|HEADTAIL|AGGREGATE|RECT|RELOCATE|SUM|VALUES|NONEGATIVE|NOLEGEND")
-    .style({ name: "chart_no", userdraw: "pinnacleChart", /* ... */ showdata: "true" })
+    .style({ name: "chart_no", userdraw: "pinnacleChart", colorscheme: NO_COLORS,
+             sizepow: 2, normalsizevalue: 1000000, rangescale: 0.35,   // same as Layer A, or heights are not comparable
+             aggregationfield: "desc_com", titlefield: "desc_com", showdata: "true" })
     .meta({ name: "chart_no", tooltip: "..." })
     .define();
 ```

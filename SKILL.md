@@ -1064,7 +1064,7 @@ Picks, **per record**, the field that most exceeds the mean of *that record's ow
 
 **Flows with animated dashes:**  `CHART|VECTOR|BEZIER|POINTER|DASH`
 
-**CHART|USER — custom draw functions:** `userdraw: "arrowChart"` (needs `d3.v3.min.js` + `arrow_chart.js`) or `"pinnacleChart"` (also needs `chart.js`), all loaded after `ixmaps.js`. Size with `rangescale`, not `scale`. Script URLs, type modifiers, split-winner (A wins / B wins) and rotated arrows → **API_REFERENCE.md § CHART|USER**
+**CHART|USER — custom draw functions:** `userdraw: "arrowChart"` (needs `d3.v3.min.js` + `arrow_chart.js`) or `"pinnacleChart"` (peaks; also needs `chart.js`), all loaded after `ixmaps.js`. Peaks are ~320 px tall by default: set `normalsizevalue` to the largest value and start at `rangescale: 0.35`. Sizing, script URLs, type modifiers, split-winner (A wins / B wins) and rotated arrows → **API_REFERENCE.md § CHART|USER**
 
 **Two themes at the same position:** `.define()` twice on one layer name with **distinct** `meta.name` stacks them. Pre-filter so each feature is in only one dataset → **API_REFERENCE.md § Simultaneous theme stacking**
 
@@ -1110,6 +1110,7 @@ No `.binding()` needed. Read **EXTENSIONS_GUIDE.md § WMS** before using it; two
 
 - `width` / `height` in the map options **must be pixel strings** (`window.innerWidth + "px"`). With `"100%"` the image loads but is invisible.
 - The server must be an Esri REST `export` / `exportImage` endpoint. A true OGC WMS `GetMap` URL does not work.
+- The EEA servers can answer 403 to every request; the map then shows only the basemap. Open the URL in a browser before blaming the code.
 
 ---
 

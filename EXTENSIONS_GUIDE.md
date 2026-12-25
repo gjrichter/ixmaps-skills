@@ -176,6 +176,20 @@ function setLayer(cfg) {
 }
 ```
 
+Endpoints used in that showcase, all under `https://image.discomap.eea.europa.eu/arcgis/rest/services/`:
+
+| Dataset | Path |
+|---|---|
+| Corine Land Cover 2018 | `Corine/CLC2018_WM/MapServer/export` |
+| Urban Atlas 2018 | `UrbanAtlas/UA_UrbanAtlas_2018/MapServer/export` (use `layerupper: "1:750000"`) |
+| Riparian Zones | `RiparianZones/LCLU/MapServer/export` |
+| Imperviousness Density 2015 | `GioLandPublic/HRL_ImperviousnessDensity_2015/MapServer/export` |
+
+> ⚠️ **403 from the EEA servers.** On 2026-12-25 every request got `403 Forbidden`, including the service catalogue and a
+> plain browser tab. The map then shows only the basemap; the console may report `ERR_BLOCKED_BY_ORB`, because the 403 page
+> is not an image. Open the `/export` URL in a browser first. If it fails there too, the map code is not the cause: tell
+> the user the raster is unverified instead of changing the code.
+
 Each `setLayer(cfg)` call swaps the raster in place — no `removeTheme` call needed as long as `meta.name` stays constant across all options in the picker.
 
 ---

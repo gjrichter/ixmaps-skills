@@ -2530,7 +2530,7 @@ myMap.layer("World_countries")
   .style({
     colorscheme: ["#669900"], fillopacity: "0.1", scale: "0.06", linewidth: "10",
     maxvalue: "auto", xaxis: years.map(y => Number(y)%5===0 ? String(y) : " "),
-    chartupper: "1:30000000", boxupper: "1:10000000", gridupper: "1:100000", // hidden at world zoom
+    chartupper: "1:30000000", boxupper: "1:10000000", // hidden at world zoom
     valuescale: "0",          // ← suppress per-point value labels → clean line (else cluttered)
     showdata: "true", name: "curves"
   })
@@ -2538,7 +2538,7 @@ myMap.layer("World_countries")
   .define();
 ```
 
-- `chartupper`/`boxupper`/`gridupper` keep the curve off the map until you zoom in; the tooltip
+- `chartupper`/`boxupper` keep the curve off the map until you zoom in; the tooltip
   chart renders regardless of those thresholds.
 - If the choropleth join is by **name** instead of code, set the chart `title` to that same name field.
 - Reference implementation: `flat_multi/.../pages/ACLED/political_violence.html`.

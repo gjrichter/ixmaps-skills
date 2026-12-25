@@ -1,5 +1,19 @@
 # ixMaps Skill Changelog
 
+## 2026-12-25 — Fixes found by test maps
+
+- **UK missing in `template-change-choropleth.html`**: GISCO `CNTR_ID` uses `UK` and `EL`, not `GB` and `GR`. Also noted in SKILL.md.
+- **`.legend()` removed** from two templates, the join example and five examples in EXAMPLES.md: it replaces the
+  colour legend (Rule 11). They now set the map option `legend: "open"`, without which no legend appears at all.
+  `legend_title` now means `.title()` on the main layer. The layer panel in `template-multi-layer.html` moved to
+  the bottom right, clear of the legend.
+- **`gridupper` removed** from the sparkline-tooltip example; the engine has no such key.
+- **`template-multi-layer.html`**: a comment contained the `{{LAYERS}}` placeholder, so a literal fill broke the script.
+- **Empty tooltip titles** in `example-multi-layer-join.md`: they used geometry fields, which an overlay cannot see
+  (Hotspot #28). They now use a CSV column, and the trap is listed under Common Mistakes.
+- **Broken pointers** fixed: `§ Special Cases` in SKILL.md, `§ changeThemeStyle` in EXTENSIONS_GUIDE.md.
+- **Italian regions geometry** added to SKILL.md § Geometry Sources.
+
 ## 2026-12-25 — Shorter SKILL.md: advanced patterns moved to the reference files
 
 SKILL.md goes from ~106 KB to ~82 KB. Each moved section keeps its heading there, with the silent traps and a pointer:

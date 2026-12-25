@@ -110,7 +110,6 @@
             center: { lat: {{CENTER_LAT}}, lng: {{CENTER_LNG}} },
             zoom: {{ZOOM}},
             basemapOpacity: {{BASEMAP_OPACITY}},
-            legendTitle: "{{LEGEND_TITLE}}",
             objectScaling: {{OBJECT_SCALING}},
             normalSizeScale: "{{NORMAL_SIZE_SCALE}}",
             flushChartDraw: {{FLUSH_CHART_DRAW}}
@@ -131,7 +130,8 @@
         try {
             // Build map options
             const mapOptions = {
-                mapType: config.mapType
+                mapType: config.mapType,
+                legend: "open"   // without this option no legend is shown
             };
             if (config.enableTooltips) {
                 mapOptions.mode = "info";
@@ -159,12 +159,8 @@
             }
             myMap.options(options);
 
-            // Add legend if title provided
-            if (config.legendTitle && config.legendTitle !== "") {
-                myMap.legend(config.legendTitle);
-            }
-
-            // Add layers
+            // Add layers. Set the legend heading with .title("...") on the main layer,
+            // not with .legend() on the map: that replaces the colour legend (SKILL.md Rule 11).
             {{LAYERS}}
 
             // Hide loading indicator

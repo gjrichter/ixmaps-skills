@@ -182,4 +182,4 @@ Each `setLayer(cfg)` call swaps the raster in place — no `removeTheme` call ne
 
 > Complete runnable file → **template-kde.html**
 > Inline-GeoJSON injection & SILENT layers → **API_REFERENCE.md § Silent/background layer**
-> meta.name uniqueness → **API_REFERENCE.md § changeThemeStyle**
+> meta.name uniqueness → **API_REFERENCE.md § `myMap.layer("name")` vs `.meta({name: "name"})`**

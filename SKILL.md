@@ -109,7 +109,7 @@ rather than implying it works.
 8a. **NEVER use reserved HTML element IDs** — ixMaps owns `loading-div`, `tooltip`, `contextmenu`. Using them causes visible artifacts (a white box stuck on the map). Use `app-loading` or any other non-conflicting name for your own overlays.
 9. **Use `fillopacity`, not `opacity`, to control transparency** in `.style()` — `fillopacity` fades only the fill; `opacity` fades the whole SVG element (fill *and* stroke/border). `fillopacity` is what most map styling calls for
 10. **NEVER use `fillcolor`** — use `colorscheme: ["#hex"]`
-11. **NEVER add `.legend("string")`** unless user explicitly requests it — destroys the default color legend. For a map title, use `.title("...")` on the layer instead; for subtitle/description text, use `meta.snippet`/`meta.description` — see § Map title, subtitle & description
+11. **NEVER add `.legend("string")`** unless user explicitly requests it — destroys the default color legend. Show the legend with the map option `legend: "open"` (or `"closed"`); without either, none appears. For a map title, use `.title("...")` on the layer instead; for subtitle/description text, use `meta.snippet`/`meta.description` — see § Map title, subtitle & description
 12. **ALWAYS use CDN** `https://cdn.jsdelivr.net/gh/gjrichter/ixmaps-flat@1/ixmaps.js`
     - **Default engine is ixmaps-flat.** Use ixmaps-gl only per § Choosing the Engine (flat | gl) below. Never mix both scripts on one page.
     - **data.js** (`https://cdn.jsdelivr.net/gh/gjrichter/data.js@master/data.js`) is **already loaded by ixmaps** — `Data.*` functions are available inside `query:` and `process:` callbacks without any extra `<script>` tag
@@ -757,6 +757,7 @@ Only use `geo: "lat|lon"` when the data has separate lat/lon columns (CSV, non-g
 .data({ url: "https://gisco-services.ec.europa.eu/distribution/v2/countries/topojson/CNTR_RG_60M_2020_4326.json", type: "topojson" })
 .binding({ geo: "geometry", id: "CNTR_ID", title: "NAME_ENGL" })
 // ⚠️ Join field is CNTR_ID (ISO-2) — NOT CNTR_CODE
+// ⚠️ Two codes differ from ISO: UK (not GB) and EL (not GR). Recode the data or those countries stay empty.
 ```
 Scales: `60M` (default/world) · `20M` · `10M` · `3M` · `1M` (country zoom)
 
@@ -776,6 +777,13 @@ Scales: `60M` (default/world) · `20M` · `10M` · `3M` · `1M` (country zoom)
 ```
 
 ### Italy geometry sources (gjrichter/geo)
+
+**Regions (20 polygons, 54 KB):**
+```javascript
+.data({ url: "https://raw.githubusercontent.com/gjrichter/geo/main/italy/boundaries/italy_istat_regions_4326_500m.topojson", type: "topojson" })
+.binding({ geo: "geometry", id: "reg_istat_code_num", title: "name" })
+// reg_istat_code_num = plain INTEGER 1–20. At the pinned commit below the name field is reg_name, not name
+```
 
 **Municipalities (comuni) — ISTAT, ~8 000 polygons, 500m simplified:**
 ```javascript
@@ -1062,7 +1070,7 @@ Picks, **per record**, the field that most exceeds the mean of *that record's ow
 
 **Invisible point anchor layer** (centroids that charts snap to): `FEATURE|NOLEGEND` with `colorscheme: ["none"]` **and** `scale: 0`, never `fillopacity: 0` → **API_REFERENCE.md § Invisible point anchor layer**
 
-> Diverging scales, density patterns, road-tracing, SEQUENCE charts → **API_REFERENCE.md § Special Cases**
+> Diverging scales → **API_REFERENCE.md § Diverging Scale Properties** · SEQUENCE charts → **§ CHART|SYMBOL|SEQUENCE** · density grids → **EXAMPLES.md § Example 11**
 > Complete working examples → **EXAMPLES.md**
 > Data preprocessing (data.js) → **DATA_JS_GUIDE.md**
 > Symbols/icons → **SYMBOLS_GUIDE.md**

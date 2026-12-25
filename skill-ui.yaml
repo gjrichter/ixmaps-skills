@@ -420,7 +420,7 @@ parameters:
   # Advanced options
   - name: legend_title
     type: string
-    description: "Custom legend title (optional)"
+    description: "Legend heading (optional), set with .title() on the main layer"
     required: false
     group: advanced
     example: "Population by Region"
@@ -467,7 +467,7 @@ parameters:
       - value: "open"
         label: "Open"
         description: "Legend panel expanded — REQUIRED for the built-in time slider to be visible"
-    hint: "Distinct from legend_title, which sets the legend's heading text via .legend(title)."
+    hint: "Distinct from legend_title, which sets the legend's heading text via .title() on the main layer."
 
   - name: objectscaling
     type: select

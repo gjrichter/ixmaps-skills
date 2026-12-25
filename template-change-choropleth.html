@@ -100,7 +100,7 @@ var NO_DATA_LABEL  = "Grey = no data";           // label for countries without 
 var GEO_SOURCE = {
     url:       "https://gisco-services.ec.europa.eu/distribution/v2/countries/geojson/CNTR_RG_60M_2020_4326.geojson",
     type:      "geojson",   // GeoJSON required for property joins
-    idField:   "CNTR_ID",   // ← verified join field (ISO 3166-1 alpha-2)
+    idField:   "CNTR_ID",   // ← verified join field (ISO 3166-1 alpha-2, except UK and EL — not GB / GR)
     nameField: "NAME_ENGL"  // ← verified display name field
 };
 
@@ -119,7 +119,7 @@ var CHANGE_DATA = [
     { code: "US", name: "USA",         value:  -5, period1: 1000, period2:  950 },
     { code: "DE", name: "Germany",     value: -20, period1:  400, period2:  320 },
     { code: "RU", name: "Russia",      value: -45, period1:  250, period2:  138 },
-    { code: "GB", name: "UK",          value: -30, period1:  180, period2:  126 },
+    { code: "UK", name: "UK",          value: -30, period1:  180, period2:  126 },
     { code: "MX", name: "Mexico",      value:   3, period1:  300, period2:  309 },
     { code: "TR", name: "Turkey",      value:  12, period1:  100, period2:  112 }
 ];

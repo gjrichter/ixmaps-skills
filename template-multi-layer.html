@@ -11,7 +11,7 @@
         #loading { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 999; color: #666; }
         .layer-control {
             position: absolute;
-            top: 20px;
+            bottom: 40px;   /* the legend panel is top right */
             right: 20px;
             background: white;
             padding: 15px;
@@ -45,7 +45,8 @@
             // IMPORTANT: Don't use 'map' as variable name - conflicts with ixMaps internals
             const myMap = ixmaps.Map("map", {
                 mapType: "{{MAPTYPE}}",
-                mode: "info"
+                mode: "info",
+                legend: "open"   // without this option no legend is shown
             })
             .view({
                 center: { lat: {{CENTER_LAT}}, lng: {{CENTER_LNG}} },
@@ -56,10 +57,10 @@
                 normalSizeScale: "{{NORMAL_SIZE_SCALE}}",
                 basemapopacity: {{BASEMAP_OPACITY}},
                 flushChartDraw: {{FLUSH_CHART_DRAW}}
-            })
-            .legend("{{LEGEND_TITLE}}");
+            });
 
-            // Add multiple layers
+            // Add multiple layers. Set the legend heading with .title("...") on the main layer,
+            // not with .legend() on the map: that replaces the colour legend (SKILL.md Rule 11).
             {{LAYERS}}
 
             setTimeout(() => document.getElementById('loading').style.display = 'none', 1000);
@@ -71,7 +72,7 @@
 
         // Layer toggle functionality.
         // NOTE: themes are addressed by their meta.name, NOT by the layer name —
-        // every toggleable layer in {{LAYERS}} must set .meta({ name: "<themeName>" }),
+        // every toggleable layer added above must set .meta({ name: "<themeName>" }),
         // and that themeName is what you pass here.
         // Usage: <input type="checkbox" checked onchange="toggleTheme('my-theme', this)">
         function toggleTheme(themeName, checkbox) {

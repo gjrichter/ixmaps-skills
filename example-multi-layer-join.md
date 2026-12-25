@@ -40,7 +40,8 @@ This example demonstrates the **correct pattern** for creating multiple thematic
             // IMPORTANT: Don't use 'map' as variable name - conflicts with ixMaps internals
             const myMap = ixmaps.Map("map", {
                 mapType: "VT_TONER_LITE",
-                mode: "info"
+                mode: "info",
+                legend: "open"
             })
             .options({
                 objectscaling: "dynamic",
@@ -51,8 +52,7 @@ This example demonstrates the **correct pattern** for creating multiple thematic
             .view({
                 center: { lat: 42.5, lng: 12.5 },
                 zoom: 6
-            })
-            .legend("MEPA 2024 - Ordini Pubblici per Provincia");
+            });
 
             // ========================================
             // Layer 1: FEATURE base - Geometry ONLY
@@ -101,7 +101,7 @@ This example demonstrates the **correct pattern** for creating multiple thematic
                     tooltip: `
                         <div style="font-family: Arial; padding: 10px; min-width: 250px;">
                             <h3 style="margin: 0 0 10px 0; color: #1565c0;">
-                                {{name}} ({{prov_acr}})
+                                Provincia {{Sigla_Provincia}}
                             </h3>
                             <table style="width: 100%; font-size: 13px;">
                                 <tr><td><strong>Regione:</strong></td><td>{{Regione}}</td></tr>
@@ -139,7 +139,7 @@ This example demonstrates the **correct pattern** for creating multiple thematic
                 .meta({
                     tooltip: `
                         <div style="font-family: Arial; padding: 10px;">
-                            <h4 style="margin: 0 0 8px 0; color: #ff6f00;">{{name}}</h4>
+                            <h4 style="margin: 0 0 8px 0; color: #ff6f00;">Provincia {{Sigla_Provincia}}</h4>
                             <div><strong>Numero Ordini:</strong> <span style="color: #ff6f00;">{{N_Ordini_Totale}}</span></div>
                             <div><strong>Valore Totale:</strong> € {{Valore_Totale_Euro}}</div>
                         </div>
@@ -365,6 +365,14 @@ myMap.layer("provinces")
 // TopoJSON has: prov_acr = "RM"
 // CSV has: Provincia = "Roma"  // Won't match!
 ```
+
+### ❌ Mistake 6: Geometry field in an overlay's tooltip
+```javascript
+// On the CHOROPLETH / BUBBLE layer:
+.meta({ tooltip: "{{prov_name}}" })          // ✗ empty, no error: prov_name is only in the TopoJSON
+.meta({ tooltip: "{{Sigla_Provincia}}" })    // ✓ a column of this layer's own CSV
+```
+An overlay's tooltip only sees its own data. To show the full province name, add it as a column to the CSV.
 
 ---
 

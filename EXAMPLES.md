@@ -1590,7 +1590,8 @@ Combine GeoJSON regions with point data.
 // Complete map setup
 ixmaps.Map("map", {
     mapType: "white",
-    mode: "info"
+    mode: "info",
+    legend: "open"
 })
 .options({
     objectscaling: "dynamic",
@@ -1602,7 +1603,6 @@ ixmaps.Map("map", {
     center: { lat: 42.5, lng: 12.5 },
     zoom: 6
 })
-.legend("Italian Regions and Cities")
 
 // Layer 1: Regional boundaries
 .layer(
@@ -1657,7 +1657,8 @@ ixmaps.Map("map", {
 ```javascript
 ixmaps.Map("map", {
     mapType: "CartoDB - Positron",
-    mode: "info"
+    mode: "info",
+    legend: "open"
 })
 .options({
     objectscaling: "dynamic",
@@ -1669,7 +1670,6 @@ ixmaps.Map("map", {
     center: { lat: 40.7, lng: -74.0 },
     zoom: 11
 })
-.legend("NYC Points of Interest")
 
 // Layer 1: Restaurants
 .layer(
@@ -1899,7 +1899,8 @@ Map with dark base and bright markers.
 ```javascript
 ixmaps.Map("map", {
     mapType: "CartoDB - Dark matter",
-    mode: "info"
+    mode: "info",
+    legend: "open"
 })
 .options({
     objectscaling: "dynamic",
@@ -1911,7 +1912,6 @@ ixmaps.Map("map", {
     center: { lat: 51.5074, lng: -0.1278 },
     zoom: 10
 })
-.legend("London Events")
 .layer(
     ixmaps.layer("events")
         .data({ obj: eventData, type: "json" })
@@ -1943,7 +1943,8 @@ Clean map with white background.
 ```javascript
 ixmaps.Map("map", {
     mapType: "white",
-    mode: "info"
+    mode: "info",
+    legend: "open"
 })
 .options({
     basemapopacity: 1.0,
@@ -1953,7 +1954,6 @@ ixmaps.Map("map", {
     center: { lat: 45.65, lng: 9.5 },
     zoom: 8
 })
-.legend("Regions")
 .layer(
     ixmaps.layer("boundaries")
         .data({ url: "regions.geojson", type: "geojson" })
@@ -2012,7 +2012,8 @@ ixmaps.Map("map", {
         try {
             ixmaps.Map("map", {
                 mapType: "VT_TONER_LITE",
-                mode: "info"
+                mode: "info",
+                legend: "open"
             })
             .options({
                 objectscaling: "dynamic",
@@ -2024,7 +2025,6 @@ ixmaps.Map("map", {
                 center: { lat: 42.5, lng: 12.5 },
                 zoom: 6
             })
-            .legend("Italian Cities by Population")
             .layer(
                 ixmaps.layer("cities")
                     .data({ obj: data, type: "json" })

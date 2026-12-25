@@ -1,6 +1,7 @@
 # Runtime Controls (Filters & Layer Toggles)
 
-> Reference detail for **SKILL.md § Runtime Controls**. Patterns for interactive UI controls
+> Reference detail for **SKILL.md § Runtime Controls**, **§ Multi-Layer Join Pattern · B** and
+> **§ Switching projection at runtime**. Patterns for interactive UI controls
 > (checkboxes, dropdowns, clickable legends, URL sync) that modify the map after it's loaded.
 
 Use these patterns when you need interactive UI controls (checkboxes, dropdowns) that modify the map after it's loaded.
@@ -416,3 +417,182 @@ setTimeout(function()  { hookUrlUpdate(); updateUrlFromView(); }, 1000);
 
 > `ixmaps.getCenter()` / `ixmaps.getZoom()` are global — call them directly, no `myMap.then()` needed.
 > Shareable URL format: `map.html?lat=48.856900&lng=2.347800&zoom=14.0000`
+
+---
+
+## Swappable themes on the same base (remove-then-define)
+
+For apps where the user flips between multiple visualizations of the same geometry
+(choropleth / dominant / sparkline / arrows / etc.), use **one FEATURE base** plus a single
+swappable overlay always redefined under the **same layer name** as the base. Do **not**
+create a separate layer per theme.
+
+**Two identifiers — don't confuse them:**
+- **Layer name** (`myMap.layer("comuni")`) = GEOMETRY bucket — must equal the FEATURE base's name (not unique).
+- **meta.name** (`.meta({name: "pie-theme-rd"})`) = THEME identity — unique, and the **key that drives replacement**.
+- ⚠️ **Never make these two the same string** (see SKILL.md Rule 24) — reusing one string for both has caused failures. Keep the `meta.name` distinct from the layer name.
+
+⚠️ **The overlay always needs an explicit `id` in its `.binding()`, matching the base's `id`** —
+even when the overlay's own `.data()` call re-supplies full `geo` geometry from the *same* source
+file as the base (not a separate lookup CSV). Omitting it silently joins only a fraction of
+records (confirmed: ~14% of a 7,894-feature set, with no error) — see SKILL.md Hotspot #25.
+
+**Replacement is automatic by `meta.name`.** Adding a theme whose `meta.name` already exists
+on the map *replaces* the existing one in place. So there are two ways to swap:
+
+- **Same `meta.name` on every swap → automatic replace** (simplest; no `removeTheme` needed).
+- **Different `meta.name` per theme** (e.g. one per year/category) → each `.define()` ADDS a
+  new theme, so you must track the previous name and call `api.removeTheme(prev)` before
+  defining the next, or they stack. The example below uses this form.
+
+The **`"direct"` flag** (aliases **`"fast"`**, **`"silent"`**), passed as the 2nd argument to
+`.layer(...)`, makes the add/replace *fluent* — it suppresses the loading spinner and status
+messages and skips the intermediate render flash during a replace. It does **not** decide
+*whether* a replace happens (that's `meta.name`); it only makes the transition smooth. The
+same flag also works as a mode on `changeThemeStyle`.
+
+```javascript
+// ONE FEATURE base — defined once, no meta.name so it's never removed
+// ⚠️ NO |SILENT here: the swappable overlays below carry tooltips, and |SILENT
+// on this base would kill hover for all of them (see SKILL.md Rule 16a).
+myMap.layer("comuni")
+    .data({ url: GEO_URL, type: "topojson" })
+    .binding({ geo: "geometry", id: "com_istat_code_num", title: "name" })
+    .filter("WHERE reg_istat_code_num == 1")
+    .type("FEATURE")
+    .style({ colorscheme: ["#d9e4dc"], fillopacity: 0.55, linecolor: "#8a9d8c", linewidth: 0.2, showdata: "true" })
+    .define();
+
+// Remove-then-define swapper.
+// removeTheme lives on the embedded Api (not the MapBuilder shim), so the call
+// goes through myMap.then(api => ...). Defining the new layer INSIDE the same
+// callback guarantees remove-before-add ordering.
+let ACTIVE_THEME_NAME = null;
+
+function setTheme({ id, value, value100, type, style, tooltip }) {
+  const themeName = "theme-" + id;
+  const prev      = ACTIVE_THEME_NAME;
+  const bind = { lookup: "ISTAT", title: "COMUNE", value };
+  if (value100) bind.value100 = value100;
+
+  myMap.then(api => {
+    if (prev) { try { api.removeTheme(prev); } catch(e){} }
+
+    const meta = { name: themeName };
+    if (tooltip) meta.tooltip = tooltip;
+
+    myMap.layer("comuni")                                 // ← same name as FEATURE base
+      .data({ obj: DATA, type: "json", cache: "true" })
+      .binding(bind)
+      .type(type)
+      .style(Object.assign({ showdata: "true" }, style))
+      .meta(meta)                                         // ← meta.name = theme handle
+      .define();
+
+    ACTIVE_THEME_NAME = themeName;
+  });
+}
+
+// Each sidebar click = one setTheme({id, ...}) call — overlays REPLACE, not stack.
+setTheme({ id: "rd",        value: "% di RD [RD/RT]",
+           type: "CHOROPLETH|QUANTILE|VALUES",
+           style:{ colorscheme:["5","#FF4800","#7CB832","auto","#F7FA7A"], title:"% RD" }});
+setTheme({ id: "sparkline", value: "% RD 2011|% RD 2012|% RD 2013|% RD 2014",
+           type: "CHART|SYMBOL|PLOT|LINES|AREA|AGGREGATE|RECT|GRIDSIZE|MEAN",
+           style:{ gridwidthpx:"150", xaxis:["2011","2012","2013","2014"] }});
+```
+
+**Common mistakes — DO NOT DO THIS:**
+```javascript
+// ❌ Different layer names → overlay has no geometry to bind to
+myMap.layer("comuni").type("FEATURE").define();
+myMap.layer("theme").type("CHOROPLETH")...   // blank / error
+
+// ❌ No meta.name + no removeTheme → every click STACKS a new theme on the map
+function setTheme(opts) {
+  myMap.layer("comuni").type(opts.type)....define();   // stacks forever
+}
+
+// ⚠️ "direct"/"fast"/"silent" is a FLUENCY flag, NOT the replace mechanism.
+// Replacement is keyed on meta.name; the flag only suppresses spinner/messages
+// and the intermediate render flash. With NO meta.name it still stacks.
+myMap.layer("comuni", "direct")...   // smooth, but only replaces if meta.name matches
+```
+For replacement, give each swap a **stable `meta.name`** (automatic replace) — or use
+**different** names plus an explicit `removeTheme(prev)`. Either way the layer name stays
+`"comuni"` so the overlay reuses the base geometry.
+
+---
+
+## Switching projection at runtime (e.g. a 2D/3D-globe toggle button)
+
+`mapProjection` is an init-time-only option on `ixmaps.Map()` — there is no documented call to
+change it on a live map. **Do not try to work around this by calling `ixmaps.Map()` again**
+(even targeting a brand-new, never-before-used div): confirmed empirically, once one instance
+exists on the page, every subsequent `ixmaps.Map()` call returns an empty stub object with no
+`.view()`/`.layer()` methods at all — `ixmaps.Map()` is a page-wide singleton, not scoped per
+div, regardless of target id.
+
+The real mechanism — found in production code (a live `ixmap_interactive_legend.html` demo),
+completely undocumented elsewhere — is a lower-level project-JSON swap that never touches
+`ixmaps.Map()`:
+
+```javascript
+function switchProjection(name) {           // "equalearth" | "orthographic" | "winkel" | "mercator" | "lambert" | ...
+  var project = JSON.parse(ixmaps.getProjectString());
+  project.map.map = ixmaps.szResourceBase + "maps/svg/maps/generic/" + name + ".svg";
+  project.map.center = { lat: 0, lng: 0 };   // set inside the JSON — see caveat below on .view()
+  project.map.zoom   = 1;
+  ixmaps.setProjectJSON(project);
+  // Do NOT chain a `myMap.view({...})` call here on every build — see caveat below.
+}
+```
+
+- Existing themes (FEATURE base, CHOROPLETH overlay) reproject in place automatically — no
+  redefine needed. Confirmed: switching an Equal Earth choropleth to Orthographic changed the
+  rendered path count from 1626 to 808 (back-hemisphere countries correctly clipped) while
+  keeping the same theme instance and its color mapping.
+- A **dense-polygon** ocean background (the Equal Earth/Lambert technique, SKILL.md § Projections) does **not**
+  reproject correctly through this swap — it needs `removeTheme` + a fresh `.define()` with the
+  geometry appropriate for the new projection (`{type:"Sphere"}` for orthographic, the polygon
+  otherwise), same as building either projection from scratch.
+- ⚠️ **Whether a trailing `myMap.view({...})` call is needed after `setProjectJSON` is
+  build-dependent — test both ways.** One session found it necessary (without it, the rendered
+  SVG transform silently kept its old pan/zoom even though `getCenter()`/`getZoom()` reported
+  the new values correctly). A later session, on a different engine build, found the exact
+  opposite: adding that same `myMap.view({...})` call **silently reverted the whole projection
+  swap** — confirmed by reading `JSON.parse(ixmaps.getProjectString()).map.map` immediately
+  after, which showed the *previous* projection's `.svg` path and the *original* init
+  center/zoom, as if `setProjectJSON` had never run. No error either way. Try the swap **without**
+  `.view()` first (rely on `project.map.center`/`.zoom` alone), verify via a
+  `getProjectString()` readback that `map.map` actually changed, and only add `.view()` back if
+  the projection changed but the pan/zoom visibly didn't follow. Full worked example (world
+  bubble map, Equal Earth ⟷ Orthographic toggle switch) → **example-world-bubble-projection-toggle.md**.
+- ⚠️ **One specific direction is still broken even with the `.view()` call**: switching
+  **from Orthographic back to Equal Earth** (3D globe → 2D) leaves the SVG group's transform
+  matrix stuck on the Orthographic pan offset — confirmed reproducible on a clean cycle, every
+  time. `ixmaps.getZoom()`/`getCenter()` report the correct restored values and every path is
+  still present in the DOM (confirmed via path count) — the map is just rendered off-screen, a
+  pure transform bug. Tried and confirmed **ineffective** for un-sticking it: a second
+  `.view()` call, routing through `myMap.then(api => api.view(...))` instead, a repeat
+  `setProjectJSON`, and even a genuine zoom-button click. No workaround found short of a full
+  page reload (which does cleanly reset to Equal Earth) — for a 2D/3D toggle, make the "back to
+  2D" direction specifically do `location.reload()` (persisting Year/Age/Sex-style UI state via
+  `sessionStorage` across the reload) rather than fighting this further. The reverse direction
+  (2D → 3D, or presumably any other same-hemisphere-style pair) is unaffected.
+- ⚠️ **`setProjectJSON` also resets the map's tool state, silently killing hover tooltips** —
+  the same `map.szMapToolType` gate as SKILL.md Hotspot #26, tripped a second time by the redraw the
+  projection swap triggers. This bites even a map that already correctly called
+  `ixmaps.setMapTool("info")` once at init — the tooltip works fine until the first projection
+  toggle, then goes dead. Confirmed the naive fix doesn't stick: calling
+  `ixmaps.setMapTool("info")` synchronously right after `setProjectJSON()` is a no-op (the async
+  theme redraw the swap triggers overwrites it again a moment later); calling it from the
+  console *after* the swap has visibly settled works immediately. Re-arm it with a short delay
+  **after** the `setProjectJSON`/theme-swap block, not inline with it:
+  ```javascript
+  ixmaps.setProjectJSON(project);
+  // ...removeTheme/define swap for the projection-specific ocean backdrop, if any...
+  setTimeout(function () { try { ixmaps.setMapTool("info"); } catch (e) {} }, 400);
+  ```
+  Do this on every call that switches projection at runtime, in addition to the one-time
+  `setMapTool("info")` call at initial map load (SKILL.md Hotspot #26) — see SKILL.md Hotspot #33.

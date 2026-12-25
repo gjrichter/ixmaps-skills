@@ -9,6 +9,8 @@ Estimation) "danger index" heatmap**; the same pattern fits any computed overlay
 > **Runnable scaffold → `template-kde.html`.** This guide explains the *concepts*
 > and the two things you customize; the template is the complete, copy-and-fill file.
 > ixMaps draws; the library computes.
+>
+> Also here: **server-rendered raster overlays** (`WMS|IMAGE`) → § WMS / External Raster Overlays.
 
 ---
 
@@ -124,6 +126,59 @@ slider rescales the whole ramp at once.
 - **Host theme must be drawn first** — the recompute reads its `objTheme` record
   store, which exists only after the theme has loaded/drawn. Recompute on its
   draw event (debounced).
+
+---
+
+## WMS / External Raster Overlays (Copernicus, EEA, Esri REST services)
+
+ixMaps has a native `WMS|IMAGE` theme type for dropping a **server-rendered raster image** on the map (e.g. Copernicus Land Monitoring Service layers — Urban Atlas, Riparian Zones — hosted by EEA):
+
+```javascript
+// Single, always-visible WMS layer — inline form (default per SKILL.md Rule 1a; no swap needed here)
+ixmaps.Map("map", {
+        mapType: "VT_TONER_LITE",
+        mode:    "pan",
+        width:   window.innerWidth + "px",     // ⚠️ MUST be explicit pixels — see gotcha below
+        height:  window.innerHeight + "px",
+        legend:  "closed"
+    },
+    map => map.view({ center: { lat: 45.4642, lng: 9.1900 }, zoom: 12 }).options({ basemapopacity: "0.6" })
+        .layer("urban_atlas")
+            .type("WMS|IMAGE|NOLEGEND")
+            .data({ server: "https://image.discomap.eea.europa.eu/arcgis/rest/services/UrbanAtlas/UA_UrbanAtlas_2018/MapServer/export" })
+            .style({ opacity: "0.8", layerupper: "1:750000" })   // layerupper = scale-gate; hides layer when zoomed out past this denominator
+            .define()
+);
+```
+
+- **`type("WMS|IMAGE|...")`** — the `data({server: url})` value goes to an internal `szServer`/Esri REST **`MapServer/export`** (or `ImageServer/exportImage`) endpoint — `?f=image&transparent=true&bbox=...&bboxSR=4326&size=W,H` gets appended automatically. This is **not** literal OGC `WMS GetMap` syntax — a true OGC WMS endpoint (`SERVICE=WMS&REQUEST=GetMap&...`) will not work here. EEA hosts Copernicus datasets on Esri ArcGIS Server, so their REST `export` endpoints are the correct URLs to use (find one via the ArcGIS REST metadata: `.../MapServer?f=json`, or by dropping `/WMSServer` and appending nothing to the base `MapServer` URL).
+- **`layerupper` / `layerlower`** (style props) — scale-string gates (`"1:750000"`) that hide the theme above/below a given map-scale denominator; use this instead of hand-rolled zoom-threshold JS.
+- No `.data({url:...})`/`.binding()` needed — this theme type draws one image per redraw, not per-record data.
+
+> ⚠️ **Critical gotcha:** `width`/`height` in the `ixmaps.Map()`/`ixmaps.embed()` options **must be explicit pixel strings** (`window.innerWidth + "px"`), never `"100%"`. Percentage sizing breaks this theme's internal SVG scale math — the image request still fires and succeeds (confirm via network tab), but the `<image>` element renders a few SVG-units across, i.e. invisible. This affects both the modern `ixmaps.Map()` loader and the classic `ixmaps.embed()` + `htmlgui_flat.js` path identically — it is a sizing-string issue, not an old-API-vs-new-API issue.
+>
+> Also don't be alarmed by tiny `width`/`x`/`y` numbers on the `<image>` element in devtools (e.g. `width:1.3`) — those are the engine's internal SVG user-coordinate space, scaled up by the outer `<svg>` viewBox to real pixel size. Verify visibility with a screenshot, not by eyeballing those attribute values.
+
+**Switchable WMS layers (e.g. a dataset picker for several Copernicus/EEA services)** — the same **stable `meta.name` → auto-replace** pattern from RUNTIME_CONTROLS.md § Swappable themes works identically for `WMS|IMAGE` themes, confirmed with a 4-layer Copernicus showcase (Urban Atlas / Riparian Zones / Corine Land Cover / Imperviousness Density) switched via button clicks with no stacking or ghosting:
+
+```javascript
+var WMS_THEME_NAME = "copernicus-wms";   // same name every time = auto-replace, no removeTheme needed
+
+function setLayer(cfg) {
+    myMap.then(function (api) {
+        myMap.layer("copernicus")                    // layer name is arbitrary for WMS|IMAGE (no geometry to bind)
+            .type("WMS|IMAGE|NOLEGEND")
+            .data({ server: cfg.server })
+            .style(Object.assign({ opacity: "0.8" }, cfg.style))
+            .meta({ name: WMS_THEME_NAME })
+            .define();
+    });
+}
+```
+
+Each `setLayer(cfg)` call swaps the raster in place — no `removeTheme` call needed as long as `meta.name` stays constant across all options in the picker.
+
+---
 
 > Complete runnable file → **template-kde.html**
 > Inline-GeoJSON injection & SILENT layers → **API_REFERENCE.md § Silent/background layer**

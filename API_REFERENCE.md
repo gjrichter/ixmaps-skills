@@ -24,9 +24,10 @@ Complete reference for the ixMaps JavaScript API.
 18. [Common Property Conflicts](#common-property-conflicts)
 19. [View-Dependent Statistics](#view-dependent-statistics--ixmapsdatagetfacets)
 20. [Quick Reference Card](#quick-reference-card)
-21. [Time Slider](#time-slider--timefield-in-binding)
-22. [Programmatic Time Control](#programmatic-time-control--ixmapssetthemetimeframe)
-23. [CHART|USER — Custom Draw Functions](#chartuser--custom-draw-functions)
+21. [Graticule](#graticule-world-grid-lines)
+22. [Time Slider](#time-slider--timefield-in-binding)
+23. [Programmatic Time Control](#programmatic-time-control--ixmapssetthemetimeframe)
+24. [CHART|USER — Custom Draw Functions](#chartuser--custom-draw-functions)
 
 ---
 
@@ -1678,6 +1679,19 @@ Without `sizefield`, use `COUNT` instead of `SUM` (no numeric column needed — 
 
 ---
 
+### CHOROPLETH|DOMINANT — dominant field per record
+
+```javascript
+.binding({ lookup: "joinField", value: "class1|class2|class3|...classN", title: "nameField" })
+.type("CHOROPLETH|DOMINANT")
+.style({ colorscheme: [...N distinct colors], values: ["class1","class2",...,"classN"], showdata: "true" })
+```
+Picks, **per record**, whichever piped field most exceeds the mean of *that record's own* N fields — e.g. with 21 age-band columns piped in, colors each comune by its own peak age band relative to its own age profile. Confirmed with a controlled 3-field test (Roma 2024 male: `0-4`=1.71, `50-54`=4.07, `100+`=0.01 → mean 1.93) — renders `50-54` (the correct within-record winner, 211% of that 3-field mean), matching a from-scratch calculation exactly.
+
+> ⚠️ **`|PERCENTOFMEAN` changes the comparison axis entirely** — `CHOROPLETH|DOMINANT|PERCENTOFMEAN` compares each piped field against **that field's own mean across all records** instead (e.g. Roma's `100+` share vs. the *national average* `100+` share), not against the other fields within the same record. On the same Roma test, adding `PERCENTOFMEAN` picked `100+` as "dominant" — a band where Roma's raw value (0.0085%) is negligible in absolute terms, but far above what `100+` typically looks like nationally (most small comuni round to 0% for a band that rare). Confirmed reproducible, not a bug: it answers a legitimately different question ("which class is this record the biggest *national* outlier for", vs. plain `DOMINANT`'s "which class dominates *within* this one record"). Reach for whichever axis the question actually needs — they are easy to conflate since both render, both report `theme done`, and neither errors.
+
+---
+
 ## CHART|SYMBOL|SEQUENCE — Categorical Symbol Stack
 
 Renders a **stacked column of proportionally-sized colored symbols** (one symbol per category), sized by count or sum. The overall chart height represents the total, and each segment's height represents its category share. Used for spatial aggregation of categorical point data.
@@ -2371,6 +2385,21 @@ real value. Fix by mirroring the size field back in as the **displayed** value:
   bubble, and SYMBOL's draw path *does* read the colorfield-resolved per-item color, unlike
   BUBBLE's.
 
+**Urban trees preset (species color + diameter size + GLOW):**
+```javascript
+.binding({ geo: "lat|lon", value: "SPECIE", size: "DIAMETRO", title: "LUOGO" })
+.type("CHART|BUBBLE|CATEGORICAL|GLOW")
+.style({
+  colorscheme: [...],
+  values: [...],               // species list, fixed order
+  normalsizevalue: "220",
+  scale: 0.32,
+  fillopacity: 0.8,
+  showdata: "true"
+})
+// map options: objectscaling:"dynamic", normalSizeScale:"5000"
+```
+
 ### Color Scheme Examples
 
 **Red-to-green gradient:**
@@ -2458,6 +2487,61 @@ colorscheme: ["100", "tableau"]
     tooltip: "{{theme.item.data}}"
 })
 ```
+
+### `{{theme.item.chart}}` on a CHOROPLETH — sibling CHART theme in the tooltip
+
+`{{theme.item.chart}}` does **not** always render the hovered theme's own chart. For a
+**CHOROPLETH**, ixMaps' `__add_chart` scans all themes for a *sibling* chart theme to render
+instead — so you can show a **per-feature line/sparkline (time series) inside a choropleth
+tooltip** while the choropleth itself only carries a single value for colour. This is the
+correct, native way to get "sparkline in the tooltip, not on the map" (no hand-rolled SVG).
+
+The sibling is matched by **three conditions — all required**:
+
+1. **Same base layer name** — the CHART theme must use the *same* `myMap.layer("NAME")` as the
+   choropleth (so `szThemes` matches). Reuses the base geometry (see SKILL.md § Geometry Reuse Pre-flight Checklist).
+2. **`szFlag` is a chart** — `CHART|…|PLOT|LINES` (or any `CHART`/`COMPOSECOLOR`).
+3. **`title` binding == the choropleth's geo-key value** — ⚠️ **the trap.** CHART|PLOT items are
+   keyed by *centroid coordinates*, so the primary key lookup fails and ixMaps falls back to
+   matching the chart item's `szTitle` against the hovered choropleth's geo value
+   (`hoveredItemId.split("::")[1]`). If you join on a **code** (base `id:"ISO3_CODE"`, choropleth
+   `lookup:"countryiso3code"` → hovered item `…::IND`), the chart theme must bind
+   **`title:"countryiso3code"`** (→ `szTitle "IND"`), **not** the human name. With the name the
+   match silently fails and the tooltip shows the **class-distribution histogram** instead of the line.
+
+**Switch the sparkline OFF the map but keep it in the tooltip** — give the CHART theme
+scale-visibility thresholds so it isn't drawn at the working zoom, yet still feeds the tooltip:
+
+```javascript
+// choropleth: colour by latest year; its {{theme.item.chart}} will render the line below
+myMap.layer("World_countries")
+  .data({ obj: pivot, type: "jsondb" })
+  .binding({ lookup: "countryiso3code", value: latestYear, title: "country_value" })
+  .type("CHOROPLETH|QUANTILE|DOPACITYMAX")
+  .style({ colorscheme: ["25","#F7FAF2","#669900"], showdata: "true", name: "choro" })
+  .meta({ name: "choro", tooltip: "<b>{{country_value}}</b><br>{{theme.item.chart}}" })
+  .define();
+
+// sibling sparkline: SAME layer name, title == the join code, scale-gated off the map
+myMap.layer("World_countries")
+  .data({ obj: pivot, type: "jsondb" })
+  .binding({ lookup: "countryiso3code", value: years.join("|"), title: "countryiso3code" }) // ← title = code
+  .type("CHART|SYMBOL|SEQUENCE|PLOT|LINES|SIZE|AREA|LASTPOP|NOCLIP|BOX|BOTTOMTITLE|FAST")
+  .style({
+    colorscheme: ["#669900"], fillopacity: "0.1", scale: "0.06", linewidth: "10",
+    maxvalue: "auto", xaxis: years.map(y => Number(y)%5===0 ? String(y) : " "),
+    chartupper: "1:30000000", boxupper: "1:10000000", gridupper: "1:100000", // hidden at world zoom
+    valuescale: "0",          // ← suppress per-point value labels → clean line (else cluttered)
+    showdata: "true", name: "curves"
+  })
+  .meta({ name: "curves", tooltip: "{{theme.item.chart}}" })
+  .define();
+```
+
+- `chartupper`/`boxupper`/`gridupper` keep the curve off the map until you zoom in; the tooltip
+  chart renders regardless of those thresholds.
+- If the choropleth join is by **name** instead of code, set the chart `title` to that same name field.
+- Reference implementation: `flat_multi/.../pages/ACLED/political_violence.html`.
 
 ### Legend Title, Snippet & Description
 
@@ -2740,6 +2824,35 @@ ixmaps.layer(id)
 
 ---
 
+## Graticule (world grid lines)
+
+```javascript
+(function() {
+  var step = 10, features = [];
+  for (var lon = -180; lon <= 180; lon += step) {
+    var coords = [];
+    for (var lat = -90; lat <= 90; lat += 2) coords.push([lon, lat]);
+    features.push({ type:"Feature", geometry:{ type:"LineString", coordinates:coords }, properties:{} });
+  }
+  for (var lat = -80; lat <= 80; lat += step) {
+    var coords = [];
+    for (var lon = -180; lon <= 180; lon += 2) coords.push([lon, lat]);
+    features.push({ type:"Feature", geometry:{ type:"LineString", coordinates:coords }, properties:{} });
+  }
+  myMap.layer("graticule")
+    .data({ obj: { type:"FeatureCollection", features:features }, type: "geojson" })
+    .binding({ geo: "geometry" })
+    .type("FEATURE|SILENT")
+    .style({ colorscheme: ["#7aaabb"], linewidth: 0.6 })
+    .define();
+})();
+```
+**Note:** `FEATURE|SILENT` layers do not need `value` in `.binding()` or `showdata` in `.style()` — omit both to avoid 'type not found' load errors. This is a scoped exception to SKILL.md Critical Rules 2/3 for `|SILENT` bases with no overlay (e.g. this decorative graticule) — see SKILL.md Rule 16a for why `|SILENT` on a base with an overlay is different (it kills the overlay's tooltip) and TROUBLESHOOTING.md § Tooltips Not Working.
+
+Intermediate points every 2° ensure smooth curves in Lambert projection. Define graticule **before** the countries layer so it renders underneath.
+
+---
+
 ## Time Slider — `timefield` in `.binding()`
 
 Adding `timefield` to `.binding()` **automatically creates an interactive time slider** in the ixMaps legend panel.
@@ -2844,6 +2957,13 @@ Lets you draw fully custom SVG shapes at each feature centroid using D3.
 <script src="https://cdn.jsdelivr.net/gh/gjrichter/ixmaps-flat@1/usercharts/d3/chart.js"></script>       <!-- pinnacleChart -->
 <script src="https://cdn.jsdelivr.net/gh/gjrichter/ixmaps-flat@1/usercharts/d3/arrow_chart.js"></script> <!-- arrowChart -->
 ```
+Load order between these scripts does not matter:
+
+| Draw function | Scripts needed |
+|---|---|
+| `arrowChart` | `d3.v3.min.js` + `arrow_chart.js` |
+| `pinnacleChart` | `d3.v3.min.js` + `chart.js` + `arrow_chart.js` |
+
 Note: `ixmaps-flat` with **hyphen** (not underscore).
 
 **Layer definition:**
@@ -2916,6 +3036,139 @@ ixmaps.myChart = function (SVGDocument, args) {
 |--------|-----------------|-------|
 | `chart.js` | `"pinnacleChart"` | triangle/peak with gradient |
 | `arrow_chart.js` | `"arrowChart"` | up/down arrows for signed values |
+
+### Pre-built functions: modifiers
+
+The `userdraw` style property names the draw function (`"pinnacleChart"` or `"arrowChart"`).
+Key type modifiers used with USER charts:
+
+| Modifier | Role |
+|---|---|
+| `DIFFERENCE` | computes `value[1] − value[0]` from a `"a\|b"` binding |
+| `NONEGATIVE` | **render flag** — suppresses drawing the chart symbol where the computed value ≤ 0 (data row is still processed; only rendering is skipped) |
+| `RELOCATE` | relocates the chart symbol to the geometry centroid |
+| `BOX` | adds a background box behind the label |
+| `BOTTOMTITLE` | places title below the chart symbol |
+| `NOLEGEND` | excludes this layer from the map legend |
+
+### Split-winner pattern — two layers from one dataset, no pre-filtering needed
+
+```javascript
+// Layer A — shows only communes where Sì wins (voti_si − voti_no > 0)
+myMap.layer("comuni")
+    .data({ url: DATA_URL, type: "csv" })
+    .binding({ lookup: "cod_istat", value: "voti_no|voti_si", title: "desc_com" })
+    .type("CHART|USER|3D|DIFFERENCE|AGGREGATE|RECT|RELOCATE|SUM|VALUES|NONEGATIVE|BOX|BOTTOMTITLE|NOLEGEND")
+    .style({
+        name:             "chart_si",
+        userdraw:         "pinnacleChart",
+        colorscheme:      SI_COLORS,
+        sizepow:          2,
+        normalsizevalue:  1000000,
+        aggregationfield: "desc_com",
+        titlefield:       "desc_com",
+        datafields:       ["desc_com","desc_prov","margin_f"],
+        showdata:         "true"
+    })
+    .meta({ name: "chart_si", tooltip: "{{desc_com}}<br>voti in più Sì: {{raw.margin_f}}" })
+    .define();
+
+// Layer B — shows only communes where No wins: swap binding order, NONEGATIVE drops the rest
+myMap.layer("comuni")
+    .data({ url: DATA_URL, type: "csv" })
+    .binding({ lookup: "cod_istat", value: "voti_si|voti_no", title: "desc_com" })  // ← swapped
+    .type("CHART|USER|3D|DIFFERENCE|HEADTAIL|AGGREGATE|RECT|RELOCATE|SUM|VALUES|NONEGATIVE|NOLEGEND")
+    .style({ name: "chart_no", userdraw: "pinnacleChart", /* ... */ showdata: "true" })
+    .meta({ name: "chart_no", tooltip: "..." })
+    .define();
+```
+> Binding order determines sign: `"a|b"` → `b − a`. With `NONEGATIVE`, only locations where the result > 0 get a chart drawn. Swapping `a` and `b` between two layers gives "A wins" vs "B wins" without any data pre-processing.
+> With `datafields` set, the tooltip can only use the fields listed there. `{{raw.fieldname}}` works only for values that parse as a number (`"12.345"`, not `"1.234.567"`).
+
+### Rotated arrowChart wrapper — tilt arrows left/right to distinguish two groups visually
+
+Redirect `args.target` to a rotated child `<g>` before calling the standard `arrowChart`, then restore it. The outer group keeps its ixmaps-assigned translate; only the drawn shapes rotate.
+
+```javascript
+window.ixmaps = window.ixmaps || {};
+
+function makeRotatedArrowChart(angle) {
+  return function(SVGDocument, args) {
+    var origTarget = args.target;
+    var rotG = d3.select(origTarget)
+                 .append("g")
+                 .attr("transform", "rotate(" + angle + ")")
+                 .node();
+    args.target = rotG;
+    var result = ixmaps.arrowChart(SVGDocument, args);
+    args.target = origTarget;
+    return result;
+  };
+}
+ixmaps.arrowChartLeft_init  = function(s,a) { if (typeof ixmaps.arrowChart_init === "function") ixmaps.arrowChart_init(s,a); };
+ixmaps.arrowChartRight_init = function(s,a) { if (typeof ixmaps.arrowChart_init === "function") ixmaps.arrowChart_init(s,a); };
+ixmaps.arrowChartLeft  = makeRotatedArrowChart(-15);   // ← tilts left  (e.g. CS/left bloc)
+ixmaps.arrowChartRight = makeRotatedArrowChart(+15);   // → tilts right (e.g. CDX/right bloc)
+```
+
+Then use `userdraw: "arrowChartLeft"` / `userdraw: "arrowChartRight"` in `.style()`.
+
+### Simultaneous theme stacking on one layer — two themes rendered at the same position
+
+Calling `.define()` multiple times on the same layer name *adds* themes (they stack). Use this when you need two independent visual signals at the same geo-coordinates (e.g. one red arrow group + one blue arrow group). Each theme must have a distinct `name` in `.meta()` so they can be removed independently.
+
+```javascript
+// Both themes render simultaneously on layer "sedi"
+// Pre-filtered: csWins has only sedes where CS leads; cdWins only where CDX leads
+myMap.layer("sedi")
+  .data({ obj: csWins, type: "json" })
+  .binding({ geo: "sez_da", value: "margin" })
+  .type("CHART|USER|SIZE|VALUES")
+  .style({ userdraw: "arrowChartLeft", colorscheme: ["#e74c3c","#e74c3c"],
+           normalsizevalue: 100, rangescale: 0.5, fillopacity: 0.85,
+           showdata: "true", units: " voti", valuedecimals: 0 })
+  .meta({ name: "cs_dom", title: "CS in testa", tooltip: "..." })
+  .define();                               // ← adds theme, does NOT replace
+
+myMap.layer("sedi")
+  .data({ obj: cdWins, type: "json" })
+  .binding({ geo: "sez_da", value: "margin" })
+  .type("CHART|USER|SIZE|VALUES")
+  .style({ userdraw: "arrowChartRight", colorscheme: ["#2980b9","#2980b9"],
+           normalsizevalue: 100, rangescale: 0.5, fillopacity: 0.85,
+           showdata: "true", units: " voti", valuedecimals: 0 })
+  .meta({ name: "cd_dom", title: "CDX in testa", tooltip: "..." })
+  .define();                               // ← stacks on top of cs_dom
+
+// To refresh: remove both by name, then redefine
+myMap.then(function(api) {
+  try { api.removeTheme("cs_dom"); } catch(e) {}
+  try { api.removeTheme("cd_dom"); } catch(e) {}
+  // ... redefine both
+});
+```
+
+> ⚠️ Stacking only works correctly when the two datasets are **mutually exclusive** per feature (e.g. pre-filtered so each sede appears in at most one theme). If the same `sez_da` id appears in both, both themes draw at that location and visually overlap.
+
+### Invisible point anchor layer — load centroid geometry without rendering anything
+
+```javascript
+// Required when CHART|USER layers need to snap to precise urban centroids
+// For POINT geometry: colorscheme:["none"] + scale:0 suppress the dot completely.
+// (Do NOT rely on fillopacity:0 — ixMaps coerces it to 1, so it never hides anything.)
+myMap.layer("centroids")
+    .data({ url: CENTROIDS_URL, type: "geojson" })
+    .binding({ geo: "geometry", id: "PRO_COM", title: "PRO_COM" })
+    .type("FEATURE|NOLEGEND")
+    .style({
+        colorscheme: ["none"],
+        scale:       0,         // ← required for point geometry
+        linecolor:   "none",
+        linewidth:   0,
+        showdata:    "true"
+    })
+    .define();
+```
 
 **Suppressing tooltips on FEATURE layers:**
 ```javascript

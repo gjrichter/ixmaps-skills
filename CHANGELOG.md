@@ -1,5 +1,17 @@
 # ixMaps Skill Changelog
 
+## 2026-12-25 — Shorter SKILL.md: advanced patterns moved to the reference files
+
+SKILL.md goes from ~106 KB to ~82 KB. Each moved section keeps its heading there, with the silent traps and a pointer:
+
+- **RUNTIME_CONTROLS.md** — swappable themes on one base; switching projection at runtime.
+- **API_REFERENCE.md** — graticule; sibling CHART theme in the tooltip; `CHOROPLETH|DOMINANT`; `CHART|USER`
+  modifiers, split-winner and rotated arrows; theme stacking; invisible point anchor; urban trees preset.
+- **EXTENSIONS_GUIDE.md** — `WMS|IMAGE` raster overlays.
+
+The size + category bubble example was already in API_REFERENCE.md and is no longer repeated. The workflow now says
+what to do when a host loads only the `.md` files and the templates are missing.
+
 ## 2026-12-22 — Shorter SKILL.md: hotspot details moved to TROUBLESHOOTING.md
 
 SKILL.md loads in full on every use, and the hotspot table was its largest block. It now holds one short line

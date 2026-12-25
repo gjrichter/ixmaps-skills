@@ -366,6 +366,7 @@ arbitrary pattern unrelated to their real position).
    - `template-europe-choropleth-sparklines.html` — choropleth + per-feature sparkline
    - `template-flexible.html` — fully configurable, complex logic
    - `template.html` — general purpose
+   - Templates not in the skill folder (some hosts load only the `.md` files)? Say so and build from § Map Init Pattern.
 4. **Check against the Render Contract — before writing.** Walk stages 1–6 of § The Render
    Contract against the code you are about to emit. Concretely:
    - [ ] ixmaps CDN `<script>` present; `#map` div has non-zero height; no reserved ids reused
@@ -644,102 +645,21 @@ var myMap = ixmaps.Map("map", {
 
 #### Switching projection at runtime (e.g. a 2D/3D-globe toggle button)
 
-`mapProjection` is an init-time-only option on `ixmaps.Map()` — there is no documented call to
-change it on a live map. **Do not try to work around this by calling `ixmaps.Map()` again**
-(even targeting a brand-new, never-before-used div): confirmed empirically, once one instance
-exists on the page, every subsequent `ixmaps.Map()` call returns an empty stub object with no
-`.view()`/`.layer()` methods at all — `ixmaps.Map()` is a page-wide singleton, not scoped per
-div, regardless of target id.
+`mapProjection` is init-only, and a second `ixmaps.Map()` call returns an empty stub (Hotspot #31).
+Swap the project JSON instead: `ixmaps.getProjectString()` → change `project.map.map` / `.center` /
+`.zoom` → `ixmaps.setProjectJSON(project)`. Read **RUNTIME_CONTROLS.md § Switching projection at
+runtime** before writing it; these traps give no error:
 
-The real mechanism — found in production code (a live `ixmap_interactive_legend.html` demo),
-completely undocumented elsewhere — is a lower-level project-JSON swap that never touches
-`ixmaps.Map()`:
-
-```javascript
-function switchProjection(name) {           // "equalearth" | "orthographic" | "winkel" | "mercator" | "lambert" | ...
-  var project = JSON.parse(ixmaps.getProjectString());
-  project.map.map = ixmaps.szResourceBase + "maps/svg/maps/generic/" + name + ".svg";
-  project.map.center = { lat: 0, lng: 0 };   // set inside the JSON — see caveat below on .view()
-  project.map.zoom   = 1;
-  ixmaps.setProjectJSON(project);
-  // Do NOT chain a `myMap.view({...})` call here on every build — see caveat below.
-}
-```
-
-- Existing themes (FEATURE base, CHOROPLETH overlay) reproject in place automatically — no
-  redefine needed. Confirmed: switching an Equal Earth choropleth to Orthographic changed the
-  rendered path count from 1626 to 808 (back-hemisphere countries correctly clipped) while
-  keeping the same theme instance and its color mapping.
-- A **dense-polygon** ocean background (the Equal Earth/Lambert technique above) does **not**
-  reproject correctly through this swap — it needs `removeTheme` + a fresh `.define()` with the
-  geometry appropriate for the new projection (`{type:"Sphere"}` for orthographic, the polygon
-  otherwise), same as building either projection from scratch.
-- ⚠️ **Whether a trailing `myMap.view({...})` call is needed after `setProjectJSON` is
-  build-dependent — test both ways.** One session found it necessary (without it, the rendered
-  SVG transform silently kept its old pan/zoom even though `getCenter()`/`getZoom()` reported
-  the new values correctly). A later session, on a different engine build, found the exact
-  opposite: adding that same `myMap.view({...})` call **silently reverted the whole projection
-  swap** — confirmed by reading `JSON.parse(ixmaps.getProjectString()).map.map` immediately
-  after, which showed the *previous* projection's `.svg` path and the *original* init
-  center/zoom, as if `setProjectJSON` had never run. No error either way. Try the swap **without**
-  `.view()` first (rely on `project.map.center`/`.zoom` alone), verify via a
-  `getProjectString()` readback that `map.map` actually changed, and only add `.view()` back if
-  the projection changed but the pan/zoom visibly didn't follow. Full worked example (world
-  bubble map, Equal Earth ⟷ Orthographic toggle switch) → **example-world-bubble-projection-toggle.md**.
-- ⚠️ **One specific direction is still broken even with the `.view()` call**: switching
-  **from Orthographic back to Equal Earth** (3D globe → 2D) leaves the SVG group's transform
-  matrix stuck on the Orthographic pan offset — confirmed reproducible on a clean cycle, every
-  time. `ixmaps.getZoom()`/`getCenter()` report the correct restored values and every path is
-  still present in the DOM (confirmed via path count) — the map is just rendered off-screen, a
-  pure transform bug. Tried and confirmed **ineffective** for un-sticking it: a second
-  `.view()` call, routing through `myMap.then(api => api.view(...))` instead, a repeat
-  `setProjectJSON`, and even a genuine zoom-button click. No workaround found short of a full
-  page reload (which does cleanly reset to Equal Earth) — for a 2D/3D toggle, make the "back to
-  2D" direction specifically do `location.reload()` (persisting Year/Age/Sex-style UI state via
-  `sessionStorage` across the reload) rather than fighting this further. The reverse direction
-  (2D → 3D, or presumably any other same-hemisphere-style pair) is unaffected.
-- ⚠️ **`setProjectJSON` also resets the map's tool state, silently killing hover tooltips** —
-  the same `map.szMapToolType` gate as Hotspot #26, tripped a second time by the redraw the
-  projection swap triggers. This bites even a map that already correctly called
-  `ixmaps.setMapTool("info")` once at init — the tooltip works fine until the first projection
-  toggle, then goes dead. Confirmed the naive fix doesn't stick: calling
-  `ixmaps.setMapTool("info")` synchronously right after `setProjectJSON()` is a no-op (the async
-  theme redraw the swap triggers overwrites it again a moment later); calling it from the
-  console *after* the swap has visibly settled works immediately. Re-arm it with a short delay
-  **after** the `setProjectJSON`/theme-swap block, not inline with it:
-  ```javascript
-  ixmaps.setProjectJSON(project);
-  // ...removeTheme/define swap for the projection-specific ocean backdrop, if any...
-  setTimeout(function () { try { ixmaps.setMapTool("info"); } catch (e) {} }, 400);
-  ```
-  Do this on every call that switches projection at runtime, in addition to the one-time
-  `setMapTool("info")` call at initial map load (Hotspot #26) — see Hotspot #33.
+- A trailing `.view()` can revert the swap, depending on the build. Try without it first.
+- Orthographic → Equal Earth leaves the map off-screen. Use `location.reload()` for that direction.
+- A dense-polygon ocean background must be removed and redefined for the new projection.
+- Tooltips die after the swap. Re-arm `ixmaps.setMapTool("info")` after ~400 ms (Hotspot #33).
 
 ### Graticule (world grid lines)
-```javascript
-(function() {
-  var step = 10, features = [];
-  for (var lon = -180; lon <= 180; lon += step) {
-    var coords = [];
-    for (var lat = -90; lat <= 90; lat += 2) coords.push([lon, lat]);
-    features.push({ type:"Feature", geometry:{ type:"LineString", coordinates:coords }, properties:{} });
-  }
-  for (var lat = -80; lat <= 80; lat += step) {
-    var coords = [];
-    for (var lon = -180; lon <= 180; lon += 2) coords.push([lon, lat]);
-    features.push({ type:"Feature", geometry:{ type:"LineString", coordinates:coords }, properties:{} });
-  }
-  myMap.layer("graticule")
-    .data({ obj: { type:"FeatureCollection", features:features }, type: "geojson" })
-    .binding({ geo: "geometry" })
-    .type("FEATURE|SILENT")
-    .style({ colorscheme: ["#7aaabb"], linewidth: 0.6 })
-    .define();
-})();
-```
-**Note:** `FEATURE|SILENT` layers do not need `value` in `.binding()` or `showdata` in `.style()` — omit both to avoid 'type not found' load errors. This is a scoped exception to Critical Rules 2/3 for `|SILENT` bases with no overlay (e.g. this decorative graticule) — see Rule 16a for why `|SILENT` on a base with an overlay is different (it kills the overlay's tooltip) and TROUBLESHOOTING.md § Tooltips Not Working.
 
-Intermediate points every 2° ensure smooth curves in Lambert projection. Define graticule **before** the countries layer so it renders underneath.
+A `FEATURE|SILENT` layer of generated LineStrings, defined **before** the countries layer. Put a point
+every 2° along each line so it curves smoothly. It needs neither `value` nor `showdata` (exception to
+Rules 2/3). Copy-paste code → **API_REFERENCE.md § Graticule**
 
 ---
 
@@ -813,58 +733,14 @@ Tooltips in `.meta({ tooltip: "..." })` use `{{…}}` placeholders. Two prefixes
 
 ### `{{theme.item.chart}}` on a CHOROPLETH → pulls a sibling CHART theme (not a histogram)
 
-`{{theme.item.chart}}` does **not** always render the hovered theme's own chart. For a
-**CHOROPLETH**, ixMaps' `__add_chart` scans all themes for a *sibling* chart theme to render
-instead — so you can show a **per-feature line/sparkline (time series) inside a choropleth
-tooltip** while the choropleth itself only carries a single value for colour. This is the
-correct, native way to get "sparkline in the tooltip, not on the map" (no hand-rolled SVG).
+This is the native way to put a per-feature sparkline in a choropleth tooltip. ixMaps renders a sibling
+chart theme if **all three** conditions hold; otherwise it silently shows the class histogram:
 
-The sibling is matched by **three conditions — all required**:
+1. The CHART theme uses the **same layer name** as the choropleth.
+2. Its type is a chart (`CHART|…|PLOT|LINES`).
+3. ⚠️ Its **`title` binding equals the choropleth's geo key**: joined on `ISO3_CODE`, bind the code, not the country name.
 
-1. **Same base layer name** — the CHART theme must use the *same* `myMap.layer("NAME")` as the
-   choropleth (so `szThemes` matches). Reuses the base geometry (see § Geometry Reuse).
-2. **`szFlag` is a chart** — `CHART|…|PLOT|LINES` (or any `CHART`/`COMPOSECOLOR`).
-3. **`title` binding == the choropleth's geo-key value** — ⚠️ **the trap.** CHART|PLOT items are
-   keyed by *centroid coordinates*, so the primary key lookup fails and ixMaps falls back to
-   matching the chart item's `szTitle` against the hovered choropleth's geo value
-   (`hoveredItemId.split("::")[1]`). If you join on a **code** (base `id:"ISO3_CODE"`, choropleth
-   `lookup:"countryiso3code"` → hovered item `…::IND`), the chart theme must bind
-   **`title:"countryiso3code"`** (→ `szTitle "IND"`), **not** the human name. With the name the
-   match silently fails and the tooltip shows the **class-distribution histogram** instead of the line.
-
-**Switch the sparkline OFF the map but keep it in the tooltip** — give the CHART theme
-scale-visibility thresholds so it isn't drawn at the working zoom, yet still feeds the tooltip:
-
-```javascript
-// choropleth: colour by latest year; its {{theme.item.chart}} will render the line below
-myMap.layer("World_countries")
-  .data({ obj: pivot, type: "jsondb" })
-  .binding({ lookup: "countryiso3code", value: latestYear, title: "country_value" })
-  .type("CHOROPLETH|QUANTILE|DOPACITYMAX")
-  .style({ colorscheme: ["25","#F7FAF2","#669900"], showdata: "true", name: "choro" })
-  .meta({ name: "choro", tooltip: "<b>{{country_value}}</b><br>{{theme.item.chart}}" })
-  .define();
-
-// sibling sparkline: SAME layer name, title == the join code, scale-gated off the map
-myMap.layer("World_countries")
-  .data({ obj: pivot, type: "jsondb" })
-  .binding({ lookup: "countryiso3code", value: years.join("|"), title: "countryiso3code" }) // ← title = code
-  .type("CHART|SYMBOL|SEQUENCE|PLOT|LINES|SIZE|AREA|LASTPOP|NOCLIP|BOX|BOTTOMTITLE|FAST")
-  .style({
-    colorscheme: ["#669900"], fillopacity: "0.1", scale: "0.06", linewidth: "10",
-    maxvalue: "auto", xaxis: years.map(y => Number(y)%5===0 ? String(y) : " "),
-    chartupper: "1:30000000", boxupper: "1:10000000", gridupper: "1:100000", // hidden at world zoom
-    valuescale: "0",          // ← suppress per-point value labels → clean line (else cluttered)
-    showdata: "true", name: "curves"
-  })
-  .meta({ name: "curves", tooltip: "{{theme.item.chart}}" })
-  .define();
-```
-
-- `chartupper`/`boxupper`/`gridupper` keep the curve off the map until you zoom in; the tooltip
-  chart renders regardless of those thresholds.
-- If the choropleth join is by **name** instead of code, set the chart `title` to that same name field.
-- Reference implementation: `flat_multi/.../pages/ACLED/political_violence.html`.
+Full example, and how to keep the curve off the map itself → **API_REFERENCE.md § sibling CHART theme in the tooltip**
 
 ---
 
@@ -961,105 +837,29 @@ Always inspect both sources to confirm field names before writing the join.
 
 ### B. Swappable themes on the same base (remove-then-define)
 
-For apps where the user flips between multiple visualizations of the same geometry
-(choropleth / dominant / sparkline / arrows / etc.), use **one FEATURE base** plus a single
-swappable overlay always redefined under the **same layer name** as the base. Do **not**
-create a separate layer per theme.
+When the user flips between views of the same geometry, use **one FEATURE base** (no `|SILENT`, Rule 16a)
+and redefine a single overlay under the **same layer name**. Never create one layer per theme.
 
-**Two identifiers — don't confuse them:**
-- **Layer name** (`myMap.layer("comuni")`) = GEOMETRY bucket — must equal the FEATURE base's name (not unique).
-- **meta.name** (`.meta({name: "pie-theme-rd"})`) = THEME identity — unique, and the **key that drives replacement**.
-- ⚠️ **Never make these two the same string** (see Rule 24) — reusing one string for both has caused failures. Keep the `meta.name` distinct from the layer name.
-
-⚠️ **The overlay always needs an explicit `id` in its `.binding()`, matching the base's `id`** —
-even when the overlay's own `.data()` call re-supplies full `geo` geometry from the *same* source
-file as the base (not a separate lookup CSV). Omitting it silently joins only a fraction of
-records (confirmed: ~14% of a 7,894-feature set, with no error) — see Hotspot #25.
-
-**Replacement is automatic by `meta.name`.** Adding a theme whose `meta.name` already exists
-on the map *replaces* the existing one in place. So there are two ways to swap:
-
-- **Same `meta.name` on every swap → automatic replace** (simplest; no `removeTheme` needed).
-- **Different `meta.name` per theme** (e.g. one per year/category) → each `.define()` ADDS a
-  new theme, so you must track the previous name and call `api.removeTheme(prev)` before
-  defining the next, or they stack. The example below uses this form.
-
-The **`"direct"` flag** (aliases **`"fast"`**, **`"silent"`**), passed as the 2nd argument to
-`.layer(...)`, makes the add/replace *fluent* — it suppresses the loading spinner and status
-messages and skips the intermediate render flash during a replace. It does **not** decide
-*whether* a replace happens (that's `meta.name`); it only makes the transition smooth. The
-same flag also works as a mode on `changeThemeStyle`.
+- **`meta.name` drives replacement**, not the layer name. Same `meta.name` on every swap → automatic
+  replace. Different names → call `api.removeTheme(prev)` first, or the themes stack.
+- No `meta.name` at all → every click stacks a new theme.
+- Layer name and `meta.name` must be different strings (Rule 24).
+- If the overlay re-supplies `geo`, bind the base's `id` too, or most records don't join (Hotspot #25).
+- `"direct"` (aliases `"fast"`, `"silent"`) as 2nd argument of `.layer()` only smooths the transition.
 
 ```javascript
-// ONE FEATURE base — defined once, no meta.name so it's never removed
-// ⚠️ NO |SILENT here: the swappable overlays below carry tooltips, and |SILENT
-// on this base would kill hover for all of them (see Rule 16a).
-myMap.layer("comuni")
-    .data({ url: GEO_URL, type: "topojson" })
-    .binding({ geo: "geometry", id: "com_istat_code_num", title: "name" })
-    .filter("WHERE reg_istat_code_num == 1")
-    .type("FEATURE")
-    .style({ colorscheme: ["#d9e4dc"], fillopacity: 0.55, linecolor: "#8a9d8c", linewidth: 0.2, showdata: "true" })
-    .define();
-
-// Remove-then-define swapper.
-// removeTheme lives on the embedded Api (not the MapBuilder shim), so the call
-// goes through myMap.then(api => ...). Defining the new layer INSIDE the same
-// callback guarantees remove-before-add ordering.
-let ACTIVE_THEME_NAME = null;
-
-function setTheme({ id, value, value100, type, style, tooltip }) {
-  const themeName = "theme-" + id;
-  const prev      = ACTIVE_THEME_NAME;
-  const bind = { lookup: "ISTAT", title: "COMUNE", value };
-  if (value100) bind.value100 = value100;
-
-  myMap.then(api => {
-    if (prev) { try { api.removeTheme(prev); } catch(e){} }
-
-    const meta = { name: themeName };
-    if (tooltip) meta.tooltip = tooltip;
-
-    myMap.layer("comuni")                                 // ← same name as FEATURE base
-      .data({ obj: DATA, type: "json", cache: "true" })
-      .binding(bind)
-      .type(type)
-      .style(Object.assign({ showdata: "true" }, style))
-      .meta(meta)                                         // ← meta.name = theme handle
-      .define();
-
-    ACTIVE_THEME_NAME = themeName;
-  });
+function setTheme(t) {
+  myMap.then(() => myMap.layer("comuni")            // ← same name as the FEATURE base
+    .data({ obj: DATA, type: "json", cache: "true" })
+    .binding({ lookup: "ISTAT", value: t.value, title: "COMUNE" })
+    .type(t.type)
+    .style(Object.assign({ showdata: "true" }, t.style))
+    .meta({ name: "active-theme", tooltip: t.tooltip })   // ← stable name = replace in place
+    .define());
 }
-
-// Each sidebar click = one setTheme({id, ...}) call — overlays REPLACE, not stack.
-setTheme({ id: "rd",        value: "% di RD [RD/RT]",
-           type: "CHOROPLETH|QUANTILE|VALUES",
-           style:{ colorscheme:["5","#FF4800","#7CB832","auto","#F7FA7A"], title:"% RD" }});
-setTheme({ id: "sparkline", value: "% RD 2011|% RD 2012|% RD 2013|% RD 2014",
-           type: "CHART|SYMBOL|PLOT|LINES|AREA|AGGREGATE|RECT|GRIDSIZE|MEAN",
-           style:{ gridwidthpx:"150", xaxis:["2011","2012","2013","2014"] }});
 ```
 
-**Common mistakes — DO NOT DO THIS:**
-```javascript
-// ❌ Different layer names → overlay has no geometry to bind to
-myMap.layer("comuni").type("FEATURE").define();
-myMap.layer("theme").type("CHOROPLETH")...   // blank / error
-
-// ❌ No meta.name + no removeTheme → every click STACKS a new theme on the map
-function setTheme(opts) {
-  myMap.layer("comuni").type(opts.type)....define();   // stacks forever
-}
-
-// ⚠️ "direct"/"fast"/"silent" is a FLUENCY flag, NOT the replace mechanism.
-// Replacement is keyed on meta.name; the flag only suppresses spinner/messages
-// and the intermediate render flash. With NO meta.name it still stacks.
-myMap.layer("comuni", "direct")...   // smooth, but only replaces if meta.name matches
-```
-For replacement, give each swap a **stable `meta.name`** (automatic replace) — or use
-**different** names plus an explicit `removeTheme(prev)`. Either way the layer name stays
-`"comuni"` so the overlay reuses the base geometry.
+> `removeTheme` variant, base layer, theme examples, common mistakes → **RUNTIME_CONTROLS.md § Swappable themes on the same base**
 
 ---
 
@@ -1225,9 +1025,8 @@ Interactive controls that modify the map after load. What's available:
 .type("CHOROPLETH|DOMINANT")
 .style({ colorscheme: [...N distinct colors], values: ["class1","class2",...,"classN"], showdata: "true" })
 ```
-Picks, **per record**, whichever piped field most exceeds the mean of *that record's own* N fields — e.g. with 21 age-band columns piped in, colors each comune by its own peak age band relative to its own age profile. Confirmed with a controlled 3-field test (Roma 2024 male: `0-4`=1.71, `50-54`=4.07, `100+`=0.01 → mean 1.93) — renders `50-54` (the correct within-record winner, 211% of that 3-field mean), matching a from-scratch calculation exactly.
-
-> ⚠️ **`|PERCENTOFMEAN` changes the comparison axis entirely** — `CHOROPLETH|DOMINANT|PERCENTOFMEAN` compares each piped field against **that field's own mean across all records** instead (e.g. Roma's `100+` share vs. the *national average* `100+` share), not against the other fields within the same record. On the same Roma test, adding `PERCENTOFMEAN` picked `100+` as "dominant" — a band where Roma's raw value (0.0085%) is negligible in absolute terms, but far above what `100+` typically looks like nationally (most small comuni round to 0% for a band that rare). Confirmed reproducible, not a bug: it answers a legitimately different question ("which class is this record the biggest *national* outlier for", vs. plain `DOMINANT`'s "which class dominates *within* this one record"). Reach for whichever axis the question actually needs — they are easy to conflate since both render, both report `theme done`, and neither errors.
+Picks, **per record**, the field that most exceeds the mean of *that record's own* fields.
+> ⚠️ `|PERCENTOFMEAN` answers a different question: it compares each field with **its own mean across all records**. Both render without error → **API_REFERENCE.md § CHOROPLETH|DOMINANT**
 
 **Categorical color binding (pin specific colors to values):**
 ```javascript
@@ -1245,33 +1044,7 @@ Picks, **per record**, whichever piped field most exceeds the mean of *that reco
 > Add `size: "numericField"` to `.binding()` to drive bubble radius from a numeric column independently from the category `value` field. This avoids needing a separate `SIZE|VALUES` layer when you want both category color and numeric sizing.
 > ⚠️ This is the **only** working way to get size + categorical color on one `BUBBLE` layer — `style.colorfield` looks like the natural fit (it's how CHOROPLETH/VECTOR/DOT do it) but is silently broken for BUBBLE, see Silent Failure Hotspot #22.
 
-**...with the real number displayed too (on-bubble label + tooltip), not the category code:**
-```javascript
-.binding({ geo: "lat|lon", value: "categoryField", title: "label", size: "numericField" })
-.type("CHART|BUBBLE|SIZE|CATEGORICAL|VALUES|DTEXT|VALUEBACKGROUND|SUM")
-.style({
-    colorscheme: ["#4fc3f7","#ffb300","#ef5350"], values: ["C","F","R"],
-    valuefield:  "numericField",   // ← mirrors size back in as the displayed value
-    normalsizevalue: "80", showdata: "true"
-})
-```
-> Without `valuefield`, `{{theme.item.data}}`/the on-bubble label show the internal class index (or `1`), not `numericField`'s real value — `binding.value` is spent driving color, so the engine has nothing else to display by default. Set `style.valuefield` to the **same field name as `binding.size`** and the engine substitutes that field's value for display (maptheme.js: `szValueField == szSizeField` → shows the size value) without disturbing the color binding.
-> Add `|SUM` to `.type()` to make legend rows show the **sum** of `valuefield`/size across each category's items (e.g. total population per class) instead of a per-class mean/representative value.
-
-**Urban trees preset (species color + diameter size + GLOW):**
-```javascript
-.binding({ geo: "lat|lon", value: "SPECIE", size: "DIAMETRO", title: "LUOGO" })
-.type("CHART|BUBBLE|CATEGORICAL|GLOW")
-.style({
-  colorscheme: [...],
-  values: [...],               // species list, fixed order
-  normalsizevalue: "220",
-  scale: 0.32,
-  fillopacity: 0.8,
-  showdata: "true"
-})
-// map options: objectscaling:"dynamic", normalSizeScale:"5000"
-```
+**...with the real number displayed too:** add `valuefield: "numericField"` (same field as `binding.size`) to `.style()` and `|VALUES|DTEXT|VALUEBACKGROUND|SUM` to the type. Without it, label and tooltip show the class index → **API_REFERENCE.md § Colored Bubbles with Independent Size and a Real Displayed Value**
 
 **Dynamic opacity from a field:**
 ```javascript
@@ -1283,152 +1056,11 @@ Picks, **per record**, whichever piped field most exceeds the mean of *that reco
 
 **Flows with animated dashes:**  `CHART|VECTOR|BEZIER|POINTER|DASH`
 
-**CHART|USER — custom draw functions (pinnacleChart, arrowChart):**
+**CHART|USER — custom draw functions:** `userdraw: "arrowChart"` (needs `d3.v3.min.js` + `arrow_chart.js`) or `"pinnacleChart"` (also needs `chart.js`), all loaded after `ixmaps.js`. Size with `rangescale`, not `scale`. Script URLs, type modifiers, split-winner (A wins / B wins) and rotated arrows → **API_REFERENCE.md § CHART|USER**
 
-Scripts required — load after `ixmaps.js`, order between them does not matter:
+**Two themes at the same position:** `.define()` twice on one layer name with **distinct** `meta.name` stacks them. Pre-filter so each feature is in only one dataset → **API_REFERENCE.md § Simultaneous theme stacking**
 
-| Draw function | Scripts needed |
-|---|---|
-| `arrowChart` | `d3.v3.min.js` + `arrow_chart.js` |
-| `pinnacleChart` | `d3.v3.min.js` + `chart.js` + `arrow_chart.js` |
-
-```html
-<!-- arrowChart only -->
-<script src="https://d3js.org/d3.v3.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/gjrichter/ixmaps-flat@1/usercharts/d3/arrow_chart.js"></script>
-
-<!-- pinnacleChart (also needs chart.js) -->
-<script src="https://cdn.jsdelivr.net/gh/gjrichter/ixmaps-flat@1/usercharts/d3/chart.js"></script>
-```
-
-The `userdraw` style property names the draw function (`"pinnacleChart"` or `"arrowChart"`).
-Key type modifiers used with USER charts:
-
-| Modifier | Role |
-|---|---|
-| `DIFFERENCE` | computes `value[1] − value[0]` from a `"a\|b"` binding |
-| `NONEGATIVE` | **render flag** — suppresses drawing the chart symbol where the computed value ≤ 0 (data row is still processed; only rendering is skipped) |
-| `RELOCATE` | relocates the chart symbol to the geometry centroid |
-| `BOX` | adds a background box behind the label |
-| `BOTTOMTITLE` | places title below the chart symbol |
-| `NOLEGEND` | excludes this layer from the map legend |
-
-**Split-winner pattern** — two layers from one dataset, no pre-filtering needed:
-```javascript
-// Layer A — shows only communes where Sì wins (voti_si − voti_no > 0)
-myMap.layer("comuni")
-    .data({ url: DATA_URL, type: "csv" })
-    .binding({ lookup: "cod_istat", value: "voti_no|voti_si", title: "desc_com" })
-    .type("CHART|USER|3D|DIFFERENCE|AGGREGATE|RECT|RELOCATE|SUM|VALUES|NONEGATIVE|BOX|BOTTOMTITLE|NOLEGEND")
-    .style({
-        name:             "chart_si",
-        userdraw:         "pinnacleChart",
-        colorscheme:      SI_COLORS,
-        sizepow:          2,
-        normalsizevalue:  1000000,
-        aggregationfield: "desc_com",
-        titlefield:       "desc_com",
-        datafields:       ["desc_com","desc_prov","margin_f"],
-        showdata:         "true"
-    })
-    .meta({ name: "chart_si", tooltip: "{{desc_com}}<br>voti in più Sì: {{raw.margin_f}}" })
-    .define();
-
-// Layer B — shows only communes where No wins: swap binding order, NONEGATIVE drops the rest
-myMap.layer("comuni")
-    .data({ url: DATA_URL, type: "csv" })
-    .binding({ lookup: "cod_istat", value: "voti_si|voti_no", title: "desc_com" })  // ← swapped
-    .type("CHART|USER|3D|DIFFERENCE|HEADTAIL|AGGREGATE|RECT|RELOCATE|SUM|VALUES|NONEGATIVE|NOLEGEND")
-    .style({ name: "chart_no", userdraw: "pinnacleChart", /* ... */ showdata: "true" })
-    .meta({ name: "chart_no", tooltip: "..." })
-    .define();
-```
-> Binding order determines sign: `"a|b"` → `b − a`. With `NONEGATIVE`, only locations where the result > 0 get a chart drawn. Swapping `a` and `b` between two layers gives "A wins" vs "B wins" without any data pre-processing.
-> With `datafields` set, the tooltip can only use the fields listed there. `{{raw.fieldname}}` works only for values that parse as a number (`"12.345"`, not `"1.234.567"`).
-
-**Rotated arrowChart wrapper** — tilt arrows left/right to distinguish two groups visually:
-
-Redirect `args.target` to a rotated child `<g>` before calling the standard `arrowChart`, then restore it. The outer group keeps its ixmaps-assigned translate; only the drawn shapes rotate.
-
-```javascript
-window.ixmaps = window.ixmaps || {};
-
-function makeRotatedArrowChart(angle) {
-  return function(SVGDocument, args) {
-    var origTarget = args.target;
-    var rotG = d3.select(origTarget)
-                 .append("g")
-                 .attr("transform", "rotate(" + angle + ")")
-                 .node();
-    args.target = rotG;
-    var result = ixmaps.arrowChart(SVGDocument, args);
-    args.target = origTarget;
-    return result;
-  };
-}
-ixmaps.arrowChartLeft_init  = function(s,a) { if (typeof ixmaps.arrowChart_init === "function") ixmaps.arrowChart_init(s,a); };
-ixmaps.arrowChartRight_init = function(s,a) { if (typeof ixmaps.arrowChart_init === "function") ixmaps.arrowChart_init(s,a); };
-ixmaps.arrowChartLeft  = makeRotatedArrowChart(-15);   // ← tilts left  (e.g. CS/left bloc)
-ixmaps.arrowChartRight = makeRotatedArrowChart(+15);   // → tilts right (e.g. CDX/right bloc)
-```
-
-Then use `userdraw: "arrowChartLeft"` / `userdraw: "arrowChartRight"` in `.style()`.
-
-**Simultaneous theme stacking on one layer** — two themes rendered at the same position:
-
-Calling `.define()` multiple times on the same layer name *adds* themes (they stack). Use this when you need two independent visual signals at the same geo-coordinates (e.g. one red arrow group + one blue arrow group). Each theme must have a distinct `name` in `.meta()` so they can be removed independently.
-
-```javascript
-// Both themes render simultaneously on layer "sedi"
-// Pre-filtered: csWins has only sedes where CS leads; cdWins only where CDX leads
-myMap.layer("sedi")
-  .data({ obj: csWins, type: "json" })
-  .binding({ geo: "sez_da", value: "margin" })
-  .type("CHART|USER|SIZE|VALUES")
-  .style({ userdraw: "arrowChartLeft", colorscheme: ["#e74c3c","#e74c3c"],
-           normalsizevalue: 100, rangescale: 0.5, fillopacity: 0.85,
-           showdata: "true", units: " voti", valuedecimals: 0 })
-  .meta({ name: "cs_dom", title: "CS in testa", tooltip: "..." })
-  .define();                               // ← adds theme, does NOT replace
-
-myMap.layer("sedi")
-  .data({ obj: cdWins, type: "json" })
-  .binding({ geo: "sez_da", value: "margin" })
-  .type("CHART|USER|SIZE|VALUES")
-  .style({ userdraw: "arrowChartRight", colorscheme: ["#2980b9","#2980b9"],
-           normalsizevalue: 100, rangescale: 0.5, fillopacity: 0.85,
-           showdata: "true", units: " voti", valuedecimals: 0 })
-  .meta({ name: "cd_dom", title: "CDX in testa", tooltip: "..." })
-  .define();                               // ← stacks on top of cs_dom
-
-// To refresh: remove both by name, then redefine
-myMap.then(function(api) {
-  try { api.removeTheme("cs_dom"); } catch(e) {}
-  try { api.removeTheme("cd_dom"); } catch(e) {}
-  // ... redefine both
-});
-```
-
-> ⚠️ Stacking only works correctly when the two datasets are **mutually exclusive** per feature (e.g. pre-filtered so each sede appears in at most one theme). If the same `sez_da` id appears in both, both themes draw at that location and visually overlap.
-
-**Invisible point anchor layer** — load centroid geometry without rendering anything:
-```javascript
-// Required when CHART|USER layers need to snap to precise urban centroids
-// For POINT geometry: colorscheme:["none"] + scale:0 suppress the dot completely.
-// (Do NOT rely on fillopacity:0 — ixMaps coerces it to 1, so it never hides anything.)
-myMap.layer("centroids")
-    .data({ url: CENTROIDS_URL, type: "geojson" })
-    .binding({ geo: "geometry", id: "PRO_COM", title: "PRO_COM" })
-    .type("FEATURE|NOLEGEND")
-    .style({
-        colorscheme: ["none"],
-        scale:       0,         // ← required for point geometry
-        linecolor:   "none",
-        linewidth:   0,
-        showdata:    "true"
-    })
-    .define();
-```
+**Invisible point anchor layer** (centroids that charts snap to): `FEATURE|NOLEGEND` with `colorscheme: ["none"]` **and** `scale: 0`, never `fillopacity: 0` → **API_REFERENCE.md § Invisible point anchor layer**
 
 > Diverging scales, density patterns, road-tracing, SEQUENCE charts → **API_REFERENCE.md § Special Cases**
 > Complete working examples → **EXAMPLES.md**
@@ -1465,52 +1097,11 @@ Use an external geospatial-JS library (Turf.js, d3-contour, …) to **compute a 
 
 ## WMS / External Raster Overlays (Copernicus, EEA, Esri REST services)
 
-ixMaps has a native `WMS|IMAGE` theme type for dropping a **server-rendered raster image** on the map (e.g. Copernicus Land Monitoring Service layers — Urban Atlas, Riparian Zones — hosted by EEA):
+`type("WMS|IMAGE|NOLEGEND")` with `.data({ server: "…/MapServer/export" })` draws a server-rendered raster.
+No `.binding()` needed. Read **EXTENSIONS_GUIDE.md § WMS** before using it; two traps give no error:
 
-```javascript
-// Single, always-visible WMS layer — inline form (default per Rule 1a; no swap needed here)
-ixmaps.Map("map", {
-        mapType: "VT_TONER_LITE",
-        mode:    "pan",
-        width:   window.innerWidth + "px",     // ⚠️ MUST be explicit pixels — see gotcha below
-        height:  window.innerHeight + "px",
-        legend:  "closed"
-    },
-    map => map.view({ center: { lat: 45.4642, lng: 9.1900 }, zoom: 12 }).options({ basemapopacity: "0.6" })
-        .layer("urban_atlas")
-            .type("WMS|IMAGE|NOLEGEND")
-            .data({ server: "https://image.discomap.eea.europa.eu/arcgis/rest/services/UrbanAtlas/UA_UrbanAtlas_2018/MapServer/export" })
-            .style({ opacity: "0.8", layerupper: "1:750000" })   // layerupper = scale-gate; hides layer when zoomed out past this denominator
-            .define()
-);
-```
-
-- **`type("WMS|IMAGE|...")`** — the `data({server: url})` value goes to an internal `szServer`/Esri REST **`MapServer/export`** (or `ImageServer/exportImage`) endpoint — `?f=image&transparent=true&bbox=...&bboxSR=4326&size=W,H` gets appended automatically. This is **not** literal OGC `WMS GetMap` syntax — a true OGC WMS endpoint (`SERVICE=WMS&REQUEST=GetMap&...`) will not work here. EEA hosts Copernicus datasets on Esri ArcGIS Server, so their REST `export` endpoints are the correct URLs to use (find one via the ArcGIS REST metadata: `.../MapServer?f=json`, or by dropping `/WMSServer` and appending nothing to the base `MapServer` URL).
-- **`layerupper` / `layerlower`** (style props) — scale-string gates (`"1:750000"`) that hide the theme above/below a given map-scale denominator; use this instead of hand-rolled zoom-threshold JS.
-- No `.data({url:...})`/`.binding()` needed — this theme type draws one image per redraw, not per-record data.
-
-> ⚠️ **Critical gotcha:** `width`/`height` in the `ixmaps.Map()`/`ixmaps.embed()` options **must be explicit pixel strings** (`window.innerWidth + "px"`), never `"100%"`. Percentage sizing breaks this theme's internal SVG scale math — the image request still fires and succeeds (confirm via network tab), but the `<image>` element renders a few SVG-units across, i.e. invisible. This affects both the modern `ixmaps.Map()` loader and the classic `ixmaps.embed()` + `htmlgui_flat.js` path identically — it is a sizing-string issue, not an old-API-vs-new-API issue.
->
-> Also don't be alarmed by tiny `width`/`x`/`y` numbers on the `<image>` element in devtools (e.g. `width:1.3`) — those are the engine's internal SVG user-coordinate space, scaled up by the outer `<svg>` viewBox to real pixel size. Verify visibility with a screenshot, not by eyeballing those attribute values.
-
-**Switchable WMS layers (e.g. a dataset picker for several Copernicus/EEA services)** — the same **stable `meta.name` → auto-replace** pattern from § Multi-Layer Join Pattern · B works identically for `WMS|IMAGE` themes, confirmed with a 4-layer Copernicus showcase (Urban Atlas / Riparian Zones / Corine Land Cover / Imperviousness Density) switched via button clicks with no stacking or ghosting:
-
-```javascript
-var WMS_THEME_NAME = "copernicus-wms";   // same name every time = auto-replace, no removeTheme needed
-
-function setLayer(cfg) {
-    myMap.then(function (api) {
-        myMap.layer("copernicus")                    // layer name is arbitrary for WMS|IMAGE (no geometry to bind)
-            .type("WMS|IMAGE|NOLEGEND")
-            .data({ server: cfg.server })
-            .style(Object.assign({ opacity: "0.8" }, cfg.style))
-            .meta({ name: WMS_THEME_NAME })
-            .define();
-    });
-}
-```
-
-Each `setLayer(cfg)` call swaps the raster in place — no `removeTheme` call needed as long as `meta.name` stays constant across all options in the picker.
+- `width` / `height` in the map options **must be pixel strings** (`window.innerWidth + "px"`). With `"100%"` the image loads but is invisible.
+- The server must be an Esri REST `export` / `exportImage` endpoint. A true OGC WMS `GetMap` URL does not work.
 
 ---
 
